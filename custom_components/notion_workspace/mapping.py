@@ -289,11 +289,12 @@ class TodoFields:
     due: date | datetime | None
     description_text: str | None
     column_line: str
+    content: str | None = None
 
     @property
     def description(self) -> str | None:
-        """Description shown in HA: description text plus the column line."""
-        return compose_description(self.description_text, self.column_line)
+        """Description shown in HA: description text, the column line, then the page content."""
+        return compose_description(self.description_text, self.column_line, self.content)
 
 
 def column_values(
@@ -328,10 +329,17 @@ def column_line(values: Sequence[tuple[str, PropertyValue]]) -> str:
     return " · ".join(f"**{name}:** {value.display}" for name, value in values if value.display)
 
 
-def compose_description(text: str | None, line: str) -> str | None:
-    """Join the description text and the generated column line."""
-    parts = [part for part in (text, line) if part]
-    return "\n\n".join(parts) or None
+# Separates the description text and column line from the page content in a todo
+# description. Renders as a horizontal rule.
+CONTENT_SEPARATOR = "\n\n---\n\n"
+
+
+def compose_description(text: str | None, line: str, content: str | None = None) -> str | None:
+    """Join the description text, the generated column line and the page content."""
+    head = "\n\n".join(part for part in (text, line) if part)
+    if content:
+        return f"{head}{CONTENT_SEPARATOR}{content}" if head else content
+    return head or None
 
 
 def strip_column_line(description: str | None, line: str) -> str:
@@ -342,6 +350,27 @@ def strip_column_line(description: str | None, line: str) -> str:
     return text.strip()
 
 
+def strip_generated(description: str | None, old: TodoFields) -> str:
+    """The description text from a description edited in HA, without the generated parts.
+
+    The page content is read-only: an unchanged content block is removed exactly; an edited
+    one is cut at the first separator, so edits to the content are never written back.
+    """
+    text = (description or "").rstrip()
+    content = (old.content or "").strip()
+    if content:
+        head = "\n\n".join(part for part in (old.description_text, old.column_line) if part)
+        if text.endswith(CONTENT_SEPARATOR + content):
+            text = text[: -len(CONTENT_SEPARATOR + content)]
+        elif text.endswith(content):
+            text = text[: -len(content)]
+        elif not head:
+            return ""  # the content alone was edited: nothing of the description to keep
+        elif CONTENT_SEPARATOR in text:
+            text = text.split(CONTENT_SEPARATOR, 1)[0]
+    return strip_column_line(text, old.column_line)
+
+
 def todo_fields(
     page: Mapping[str, Any],
     config: Mapping[str, Any],
@@ -349,8 +378,9 @@ def todo_fields(
     tz: tzinfo | None = None,
     user_names: Mapping[str, str] | None = None,
     schema: Mapping[str, SchemaProperty] | None = None,
+    content: str | None = None,
 ) -> TodoFields:
-    """Extract todo fields from a row."""
+    """Extract todo fields from a row; `content` is the row's page content as markdown."""
     title_prop = _page_prop(page, config.get(CONF_TITLE_PROPERTY) or "title")
     if title_prop is None:
         title_prop = next(
@@ -378,6 +408,7 @@ def todo_fields(
         due=due,
         description_text=description_text,
         column_line=line,
+        content=content or None,
     )
 
 
@@ -446,7 +477,7 @@ def update_payload(
     if config.get(CONF_DUE_PROPERTY) and due != old.due:
         payload[config[CONF_DUE_PROPERTY]] = date_payload(due)
     if config.get(CONF_DESCRIPTION_PROPERTY):
-        new_text = strip_column_line(description, old.column_line)
+        new_text = strip_generated(description, old)
         if new_text != (old.description_text or ""):
             payload[config[CONF_DESCRIPTION_PROPERTY]] = {"rich_text": rich_text_payload(new_text)}
     return payload
@@ -468,8 +499,9 @@ def table_rows(
     tz: tzinfo | None = None,
     user_names: Mapping[str, str] | None = None,
     schema: Mapping[str, SchemaProperty] | None = None,
+    contents: Mapping[str, str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Rows for the table sensor attribute."""
+    """Rows for the table sensor attribute; with `contents`, each row also gets its page content."""
     rows = []
     for page in pages:
         title = ""
@@ -478,15 +510,16 @@ def table_rows(
                 title = plain_text(prop.get("title"))
                 break
         values = column_values(page, columns, tz=tz, user_names=user_names, schema=schema)
-        rows.append(
-            {
-                "id": page.get("id"),
-                "url": page.get("url"),
-                "title": title,
-                "cells": {name: value.display for name, value in values},
-                "values": {name: _jsonable(value.native) for name, value in values},
-            }
-        )
+        item: dict[str, Any] = {
+            "id": page.get("id"),
+            "url": page.get("url"),
+            "title": title,
+            "cells": {name: value.display for name, value in values},
+            "values": {name: _jsonable(value.native) for name, value in values},
+        }
+        if contents is not None:
+            item["content"] = contents.get(page.get("id") or "", "")
+        rows.append(item)
     return rows
 
 

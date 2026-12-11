@@ -10,7 +10,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.notion_workspace.const import CONF_DEBUG, NOTION_API_BASE
+from custom_components.notion_workspace.const import CONF_DEBUG, CONF_SHOW_CONTENT, NOTION_API_BASE
+from custom_components.notion_workspace.coordinator import NotionDatabaseCoordinator
+from custom_components.notion_workspace.mapping import CONTENT_SEPARATOR
 from tests.fixtures import OPT_DONE, OPT_NOT_STARTED, ROW_ID_1, USER_ID, row
 from tests.ha.common import mock_entry, mock_notion
 
@@ -45,6 +47,8 @@ async def test_setup_creates_entities(hass: HomeAssistant, aioclient_mock: Aioht
     assert table.state == "1"
     assert table.attributes["columns"] == ["Uppgift", "Ansvarig", "Taggar"]
     assert table.attributes["rows"][0]["cells"] == {"Ansvarig": "Testa Testsson", "Taggar": "El"}
+    assert "content" not in table.attributes["rows"][0]  # "show page content" is off by default
+    assert not [c for c in aioclient_mock.mock_calls if str(c[1]).endswith(f"{ROW_ID_1}/markdown")]
     assert table.attributes["markdown"].startswith("| Uppgift | Ansvarig | Taggar |")
 
     content = hass.states.get("sensor.husets_manual_content")
@@ -85,6 +89,45 @@ async def test_todo_items_and_update(hass: HomeAssistant, aioclient_mock: Aiohtt
     patch_calls = [c for c in aioclient_mock.mock_calls if c[0] == "PATCH"]
     assert patch_calls[-1][2] == {"properties": {"st%3A1": {"status": {"id": OPT_DONE}}}}
     assert hass.states.get("todo.hemmafix").state == "0"
+
+
+async def test_row_content(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """With "show page content", each row's page markdown is in the todo description and the table."""
+    mock_notion(aioclient_mock)
+    entry = await _setup(hass, aioclient_mock, database={CONF_SHOW_CONTENT: True})
+
+    table = hass.states.get("sensor.hemmafix_table")
+    content = table.attributes["rows"][0]["content"]
+    assert "## Steg" in content
+    assert "Byt till **E27**" in content
+
+    result = await hass.services.async_call(
+        TODO_DOMAIN, "get_items", {"entity_id": "todo.hemmafix"}, blocking=True, return_response=True
+    )
+    description = result["todo.hemmafix"]["items"][0]["description"]
+    assert description == f"**Ansvarig:** Testa Testsson · **Taggar:** El{CONTENT_SEPARATOR}{content}"
+
+    # Unchanged rows are not fetched again.
+    coordinator = next(
+        c for c in entry.runtime_data.coordinators.values() if isinstance(c, NotionDatabaseCoordinator)
+    )
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    markdown_calls = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith(f"{ROW_ID_1}/markdown")]
+    assert len(markdown_calls) == 1
+
+    # Completing the item never writes the content anywhere.
+    aioclient_mock.patch(
+        f"{NOTION_API_BASE}/pages/{ROW_ID_1}", json=row(status=OPT_DONE, edited="2026-10-11T12:00:00.000Z")
+    )
+    await hass.services.async_call(
+        TODO_DOMAIN,
+        "update_item",
+        {"entity_id": "todo.hemmafix", "item": ROW_ID_1, "status": "completed"},
+        blocking=True,
+    )
+    patch_calls = [c for c in aioclient_mock.mock_calls if c[0] == "PATCH"]
+    assert patch_calls[-1][2] == {"properties": {"st%3A1": {"status": {"id": OPT_DONE}}}}
 
 
 async def test_todo_create(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:

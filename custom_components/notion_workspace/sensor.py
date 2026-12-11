@@ -17,6 +17,7 @@ from .const import (
     CONF_COLUMNS,
     CONF_PROPERTIES,
     CONF_PROPERTY_META,
+    CONF_SHOW_CONTENT,
     CONF_SHOW_MARKDOWN,
     CONF_TITLE_PROPERTY,
     META_PREFIX,
@@ -98,6 +99,7 @@ class NotionTableSensor(NotionEntity[NotionDatabaseCoordinator], SensorEntity):
                 tz=dt_util.get_default_time_zone(),
                 user_names=data.user_names,
                 schema=schema,
+                contents=data.contents if self.coordinator.config.get(CONF_SHOW_CONTENT) else None,
             )
             self._attr_native_value = len(rows)
             self._attrs = {

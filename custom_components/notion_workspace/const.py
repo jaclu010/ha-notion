@@ -44,8 +44,13 @@ CONF_DUE_PROPERTY: Final = "due_property"
 CONF_DESCRIPTION_PROPERTY: Final = "description_property"
 CONF_ASSIGNEE_PROPERTY: Final = "assignee_property"
 CONF_COMPLETED_DAYS: Final = "completed_days"
+CONF_SHOW_CONTENT: Final = "show_content"
 
 DEFAULT_DATABASE_SCAN_INTERVAL: Final = 60
+# Row page content (v0.2): fetched for at most this many visible rows, each cut to
+# this many characters. Notion's markdown endpoint costs one request per row.
+CONTENT_MAX_ROWS: Final = 50
+CONTENT_MAX_CHARS: Final = 6000
 DEFAULT_COMPLETED_DAYS: Final = 1
 MIN_SCAN_INTERVAL: Final = 15
 

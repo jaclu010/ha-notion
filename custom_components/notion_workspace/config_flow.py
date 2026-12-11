@@ -64,6 +64,7 @@ from .const import (
     CONF_PROPERTIES,
     CONF_PROPERTY_META,
     CONF_SCAN_INTERVAL,
+    CONF_SHOW_CONTENT,
     CONF_SHOW_MARKDOWN,
     CONF_TITLE_PROPERTY,
     CONF_TODO_ENABLED,
@@ -222,6 +223,7 @@ def database_defaults(context: DatabaseContext, existing: Mapping[str, Any] | No
         CONF_NAME: context.title,
         CONF_VIEW_ID: None,
         CONF_COLUMNS: default_columns(context.props, detected),
+        CONF_SHOW_CONTENT: True,
         CONF_SCAN_INTERVAL: DEFAULT_DATABASE_SCAN_INTERVAL,
         **detected,
     }
@@ -299,6 +301,11 @@ def database_schema(context: DatabaseContext, defaults: Mapping[str, Any]) -> vo
             vol.Optional(
                 CONF_COLUMNS, default=[c for c in defaults.get(CONF_COLUMNS) or [] if c in known_columns]
             ): _select(column_choices, multiple=True),
+            # v0.2: on in the form also for databases set up before it existed; their
+            # coordinators keep it off until the settings are saved again.
+            vol.Required(
+                CONF_SHOW_CONTENT, default=bool(defaults.get(CONF_SHOW_CONTENT, True))
+            ): BooleanSelector(),
             vol.Required(SECTION_TODO): section(vol.Schema(todo), {"collapsed": False}),
             vol.Required(
                 CONF_SCAN_INTERVAL, default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_DATABASE_SCAN_INTERVAL)
@@ -339,6 +346,7 @@ def database_data(
         CONF_DATABASE_ID: (context.data_source.get("parent") or {}).get("database_id"),
         CONF_VIEW_ID: _opt(user_input.get(CONF_VIEW_ID)),
         CONF_COLUMNS: list(user_input.get(CONF_COLUMNS) or []),
+        CONF_SHOW_CONTENT: bool(user_input.get(CONF_SHOW_CONTENT, False)),
         CONF_TODO_ENABLED: enabled,
         CONF_TITLE_PROPERTY: title_prop.id if title_prop else "title",
         CONF_DONE_PROPERTY: done_prop_id,

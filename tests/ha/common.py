@@ -37,6 +37,8 @@ from tests.fixtures import (
     MARKDOWN,
     PAGE,
     PAGE_ID,
+    ROW_ID_1,
+    ROW_MARKDOWN,
     USER,
     USER_ID,
     row,
@@ -75,7 +77,8 @@ def page_subentry_data() -> dict[str, Any]:
     }
 
 
-def mock_entry(**kwargs: Any) -> MockConfigEntry:
+def mock_entry(database: dict[str, Any] | None = None, **kwargs: Any) -> MockConfigEntry:
+    """A config entry with one database and one page subentry; `database` overrides the database data."""
     return MockConfigEntry(
         domain=DOMAIN,
         title="Testarbetsyta",
@@ -84,7 +87,7 @@ def mock_entry(**kwargs: Any) -> MockConfigEntry:
         options={},
         subentries_data=[
             ConfigSubentryData(
-                data=database_subentry_data(),
+                data=database_subentry_data(**(database or {})),
                 subentry_type=SUBENTRY_DATABASE,
                 title="Hemmafix",
                 unique_id=DATA_SOURCE_ID,
@@ -110,3 +113,4 @@ def mock_notion(aioclient_mock: AiohttpClientMocker, rows: list[dict[str, Any]] 
     )
     aioclient_mock.get(f"{NOTION_API_BASE}/pages/{PAGE_ID}/markdown", json=MARKDOWN)
     aioclient_mock.get(f"{NOTION_API_BASE}/pages/{PAGE_ID}", json=PAGE)
+    aioclient_mock.get(f"{NOTION_API_BASE}/pages/{ROW_ID_1}/markdown", json=ROW_MARKDOWN)

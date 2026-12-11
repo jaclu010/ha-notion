@@ -68,11 +68,13 @@
           "name": "Name",
           "view_id": "Notion view",
           "columns": "Extra columns",
+          "show_content": "Show page content",
           "scan_interval": "Update interval"
         },
         "data_description": {
           "view_id": "Use the filter and sort order of a view (for example \"My tasks\"). Leave empty for all rows.",
           "columns": "Shown under each todo item and in the table sensor.",
+          "show_content": "Fetches each row's page content as markdown (one request per row when it changes, first 50 rows). Shown under each todo item and in the table sensor's rows; read-only.",
           "scan_interval": "How often Notion is polled."
         },
         "sections": {
@@ -166,11 +168,13 @@
             "name": "Name",
             "view_id": "Notion view",
             "columns": "Extra columns",
+            "show_content": "Show page content",
             "scan_interval": "Update interval"
           },
           "data_description": {
             "view_id": "Use the filter and sort order of a view (for example \"My tasks\"). Leave empty for all rows.",
             "columns": "Shown under each todo item and in the table sensor.",
+            "show_content": "Fetches each row's page content as markdown (one request per row when it changes, first 50 rows). Shown under each todo item and in the table sensor's rows; read-only.",
             "scan_interval": "How often Notion is polled."
           },
           "sections": {

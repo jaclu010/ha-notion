@@ -51,6 +51,7 @@ A secret from an internal integration (`notion.so/profile/integrations`) also wo
 3. Settings per database:
    - **Notion view**: reuse the filter and sort order of a view, for example "My tasks".
    - **Extra columns**: shown under each todo item and in the table sensor.
+   - **Show page content**: fetches each row's page content as markdown and shows it under the todo item (after a horizontal rule) and as `content` in the table sensor's rows. Read-only: edits to it in Home Assistant are ignored, the description property can still be edited. One request per new or changed row, for the first 50 visible rows, each cut to 6000 characters.
    - **Todo list**: done property (status or checkbox), which status values mean *done*, the value used when un-checking, due date, description, "assign new items to me", and for how many days done items stay visible.
 4. Settings per page: show content as markdown, and which properties become entities.
 
@@ -63,7 +64,7 @@ Deleting items is not supported from Home Assistant on purpose. Items are only c
 | Entity | State | Attributes |
 |---|---|---|
 | `todo.<database>` | number of open items | items with summary, status, due date and description (+ extra columns) |
-| `sensor.<database>_table` | number of rows | `columns`, `rows` (per row: `id`, `url`, `title`, `cells`, `values`), `markdown` (GFM table) |
+| `sensor.<database>_table` | number of rows | `columns`, `rows` (per row: `id`, `url`, `title`, `cells`, `values`, and `content` with "Show page content"), `markdown` (GFM table) |
 | `sensor.<page>_content` | last edited time | `markdown`, `title`, `url`, `truncated` |
 | `sensor.<page>_<property>` | property value | `notion_type`, plus lists, user ids, end dates, `full_text` for long text |
 | `binary_sensor.<page>_<property>` | checkbox | |
@@ -104,10 +105,25 @@ content: >
   {% endfor %}
 ```
 
+Rows you can tap to read (needs "Show page content"). Each title opens its page content:
+
+```yaml
+type: markdown
+content: |
+  {% for row in state_attr('sensor.hemmafix_table', 'rows') %}
+  <details><summary>{{ row.title }}</summary>
+
+  {{ row.content or '*No content*' }}
+
+  </details>
+  {% endfor %}
+```
+
 ## How syncing works
 
 - Databases are polled (default every 60 s). Only the selected properties are downloaded.
 - Writes from Home Assistant show up right away. Changes made in Notion show up on the next poll.
+- With "Show page content", a row's content is downloaded only when the row changed (or its file links are about to expire), not on every poll.
 - Pages are checked every 2 minutes with a cheap request. The content is only downloaded when the page changed, or when links to files hosted by Notion (valid for one hour) are about to expire.
 - Requests are throttled to Notion's limit of about 3 per second, and `429` responses are retried.
 

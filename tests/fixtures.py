@@ -147,5 +147,13 @@ MARKDOWN = {
 }
 
 
+ROW_MARKDOWN = {
+    "object": "page_markdown",
+    "markdown": "## Steg\n- Släck i elcentralen\n- Byt till **E27**",
+    "truncated": False,
+    "unknown_block_ids": [],
+}
+
+
 def clone(obj: dict[str, Any]) -> dict[str, Any]:
     return copy.deepcopy(obj)

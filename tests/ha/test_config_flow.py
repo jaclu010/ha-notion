@@ -171,6 +171,7 @@ async def test_token_flow_creates_entry_with_subentries(
     assert database[CONF_DONE_VALUES] == [OPT_DONE]
     assert database[CONF_OPEN_VALUE] == OPT_NOT_STARTED  # filled from the To-do group
     assert database["description_property"] is None
+    assert database["show_content"] is True  # v0.2: on by default in the form
     row_page = subentries[0].data
     assert row_page["property_meta"]["st%3A1"]["kind"] == "enum"
     assert row_page["property_meta"]["cost"]["kind"] == "number"

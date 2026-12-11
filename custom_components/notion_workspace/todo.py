@@ -76,7 +76,12 @@ class NotionTodoListEntity(NotionEntity[NotionDatabaseCoordinator], TodoListEnti
             items = []
             for row in data.rows:
                 fields = todo_fields(
-                    row, self.coordinator.config, tz=tz, user_names=data.user_names, schema=schema
+                    row,
+                    self.coordinator.config,
+                    tz=tz,
+                    user_names=data.user_names,
+                    schema=schema,
+                    content=data.contents.get(row["id"]),
                 )
                 items.append(
                     TodoItem(
@@ -134,6 +139,7 @@ class NotionTodoListEntity(NotionEntity[NotionDatabaseCoordinator], TodoListEnti
             tz=dt_util.get_default_time_zone(),
             user_names=data.user_names,
             schema=schema_by_id(data.props),
+            content=data.contents.get(row["id"]),
         )
         payload = update_payload(
             coordinator.config,

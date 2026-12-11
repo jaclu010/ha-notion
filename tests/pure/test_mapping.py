@@ -16,7 +16,10 @@ from custom_components.notion_workspace.const import (
     CONF_TODO_ENABLED,
 )
 from custom_components.notion_workspace.mapping import (
+    CONTENT_SEPARATOR,
+    TodoFields,
     build_filter,
+    compose_description,
     create_payload,
     default_columns,
     detect_todo_mapping,
@@ -25,6 +28,7 @@ from custom_components.notion_workspace.mapping import (
     schema_by_id,
     schema_properties,
     strip_column_line,
+    strip_generated,
     table_markdown,
     table_rows,
     todo_fields,
@@ -207,6 +211,77 @@ def test_strip_column_line() -> None:
     assert strip_column_line("Text\n\n**A:** b", "**A:** b") == "Text"
     assert strip_column_line("**A:** b", "**A:** b") == ""
     assert strip_column_line("Helt ny", "**A:** b") == "Helt ny"
+
+
+def _fields(text: str | None, line: str, content: str | None) -> TodoFields:
+    return TodoFields(
+        uid="x",
+        summary="s",
+        completed=False,
+        due=None,
+        description_text=text,
+        column_line=line,
+        content=content,
+    )
+
+
+def test_compose_description_with_content() -> None:
+    assert compose_description("Text", "**A:** b", "# Rubrik\n\nBrödtext") == (
+        f"Text\n\n**A:** b{CONTENT_SEPARATOR}# Rubrik\n\nBrödtext"
+    )
+    assert compose_description(None, "", "Bara innehåll") == "Bara innehåll"
+    assert compose_description(None, "", None) is None
+    assert compose_description("Text", "", None) == "Text"
+
+
+def test_strip_generated_keeps_content_read_only() -> None:
+    old = _fields("Text", "**A:** b", "# Rubrik\n\n---\n\nmer")
+    shown = old.description
+    # Unchanged: only the description text is left, so no write.
+    assert strip_generated(shown, old) == "Text"
+    # The description text edited, content untouched.
+    assert strip_generated(shown.replace("Text", "Ny text"), old) == "Ny text"
+    # The content edited: cut at the first separator, the edit is dropped.
+    assert strip_generated(shown.replace("mer", "ändrat"), old) == "Text"
+    # Content and separator deleted: the rest is the description.
+    assert strip_generated("Text\n\n**A:** b", old) == "Text"
+
+
+def test_strip_generated_without_head() -> None:
+    old = _fields(None, "", "Bara innehåll")
+    assert strip_generated("Bara innehåll", old) == ""
+    assert strip_generated("Ny beskrivning\n\nBara innehåll", old) == "Ny beskrivning"
+    assert strip_generated("Bara ändrat innehåll", old) == ""
+    # No content: behaves like before.
+    assert strip_generated("Text\n\n**A:** b", _fields("Text", "**A:** b", None)) == "Text"
+
+
+def test_update_payload_never_writes_content() -> None:
+    props = PROPS
+    cfg = {**detect_todo_mapping(props), "description_property": "note"}
+    old = todo_fields(row(note="Anteckning"), cfg, schema=schema_by_id(props), content="# Sida\n\nInnehåll")
+    assert old.description.endswith(f"{CONTENT_SEPARATOR}# Sida\n\nInnehåll")
+    unchanged = update_payload(
+        cfg, props, old, summary=None, completed=None, due=old.due, description=old.description
+    )
+    assert unchanged == {}
+    edited = update_payload(
+        cfg,
+        props,
+        old,
+        summary=None,
+        completed=None,
+        due=old.due,
+        description=old.description.replace("Innehåll", "Hack"),
+    )
+    assert edited == {}
+
+
+def test_table_rows_content() -> None:
+    rows = table_rows([row(), row(ROW_ID_2)], [], contents={row()["id"]: "# Sida"})
+    assert rows[0]["content"] == "# Sida"
+    assert rows[1]["content"] == ""
+    assert "content" not in table_rows([row()], [])[0]
 
 
 def test_table() -> None:

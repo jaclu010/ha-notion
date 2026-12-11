@@ -68,11 +68,13 @@
           "name": "Namn",
           "view_id": "Notion-vy",
           "columns": "Extra kolumner",
+          "show_content": "Visa sidans innehåll",
           "scan_interval": "Uppdateringsintervall"
         },
         "data_description": {
           "view_id": "Använd filter och sortering från en vy (t.ex. \"My tasks\"). Lämna tomt för alla rader.",
           "columns": "Visas under varje uppgift och i tabell-sensorn.",
+          "show_content": "Hämtar varje rads sidinnehåll som markdown (en förfrågan per rad när den ändrats, de första 50 raderna). Visas under varje uppgift och i tabellsensorns rader; går inte att redigera.",
           "scan_interval": "Hur ofta Notion hämtas."
         },
         "sections": {
@@ -166,11 +168,13 @@
             "name": "Namn",
             "view_id": "Notion-vy",
             "columns": "Extra kolumner",
+            "show_content": "Visa sidans innehåll",
             "scan_interval": "Uppdateringsintervall"
           },
           "data_description": {
             "view_id": "Använd filter och sortering från en vy (t.ex. \"My tasks\"). Lämna tomt för alla rader.",
             "columns": "Visas under varje uppgift och i tabell-sensorn.",
+            "show_content": "Hämtar varje rads sidinnehåll som markdown (en förfrågan per rad när den ändrats, de första 50 raderna). Visas under varje uppgift och i tabellsensorns rader; går inte att redigera.",
             "scan_interval": "Hur ofta Notion hämtas."
           },
           "sections": {

@@ -22,8 +22,11 @@ from .const import (
     CONF_PAGE_ID,
     CONF_PROPERTIES,
     CONF_SCAN_INTERVAL,
+    CONF_SHOW_CONTENT,
     CONF_SHOW_MARKDOWN,
     CONF_VIEW_ID,
+    CONTENT_MAX_CHARS,
+    CONTENT_MAX_ROWS,
     DEFAULT_DATABASE_SCAN_INTERVAL,
     DEFAULT_PAGE_SCAN_INTERVAL,
     DOMAIN,
@@ -100,6 +103,45 @@ class _NotionCoordinator[T](DataUpdateCoordinator[T]):
         raise NotImplementedError
 
 
+def _content_stale(edited_raw: str | None, cached: _RowContent | None, now: datetime) -> str | None:
+    """Return why a row's content should be (re)fetched, or None to keep the cached one.
+
+    Same rules as for pages: last_edited_time is rounded to the minute, so a page edited
+    shortly before the last fetch may have changed again; Notion file links expire.
+    """
+    if cached is None:
+        return "first fetch"
+    if edited_raw != cached.edited:
+        return "last_edited_time changed"
+    edited = parse_notion_date(edited_raw)
+    if isinstance(edited, datetime) and edited >= cached.fetched - timedelta(
+        seconds=MARKDOWN_EDIT_GRACE_SECONDS
+    ):
+        return "edited close to last fetch"
+    if cached.expiring and (now - cached.fetched).total_seconds() > MARKDOWN_FILE_REFRESH_SECONDS:
+        return "file links about to expire"
+    return None
+
+
+def _cut_content(markdown: str, truncated: bool) -> str:
+    """Limit a row's content to CONTENT_MAX_CHARS, marking a cut with an ellipsis."""
+    text = markdown.strip()
+    if len(text) > CONTENT_MAX_CHARS:
+        text = text[:CONTENT_MAX_CHARS].rstrip()
+        truncated = True
+    return f"{text}\n\n…" if truncated and text else text
+
+
+@dataclass(slots=True)
+class _RowContent:
+    """Cached page content of one row."""
+
+    edited: str | None
+    markdown: str
+    fetched: datetime
+    expiring: bool
+
+
 @dataclass(slots=True)
 class DatabaseData:
     """Rows and schema of a data source."""
@@ -107,6 +149,8 @@ class DatabaseData:
     data_source: dict[str, Any]
     rows: list[dict[str, Any]]
     user_names: dict[str, str] = field(default_factory=dict)
+    # Page content per row id (markdown), only with "show content" on.
+    contents: dict[str, str] = field(default_factory=dict)
 
     @property
     def props(self) -> list[SchemaProperty]:
@@ -135,6 +179,7 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
         self._view_at = 0.0
         self._previous: dict[str, dict[str, str]] = {}
         self._recent_writes: dict[str, tuple[dict[str, Any], float]] = {}
+        self._contents: dict[str, _RowContent] = {}
 
     async def _fetch(self) -> DatabaseData:
         monotonic = time.monotonic()
@@ -189,8 +234,63 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
             missing |= user_ids(row, columns)
         user_names = await resolve_user_names(self.client, missing)
 
+        contents = await self._fetch_contents(visible) if self.config.get(CONF_SHOW_CONTENT) else {}
+
         self._log_diff(visible)
-        return DatabaseData(self._data_source, visible, user_names)
+        return DatabaseData(self._data_source, visible, user_names, contents)
+
+    async def _fetch_contents(self, rows: list[dict[str, Any]]) -> dict[str, str]:
+        """Page content per visible row, fetched only for new or changed rows.
+
+        A failing row keeps its last content (or none) instead of failing the update;
+        an auth error still fails it.
+        """
+        now = dt_util.utcnow()
+        kept: dict[str, _RowContent] = {}
+        fetched = failed = 0
+        for row in rows[:CONTENT_MAX_ROWS]:
+            page_id = row["id"]
+            edited = row.get("last_edited_time")
+            cached = self._contents.get(page_id)
+            reason = _content_stale(edited, cached, now)
+            if reason:
+                try:
+                    response = await self.client.get_page_markdown(page_id)
+                except NotionAuthError:
+                    raise
+                except NotionError as err:
+                    failed += 1
+                    _LOGGER.debug("%s: content of %s not readable: %s", self.subentry.title, page_id, err)
+                    if cached is not None:
+                        kept[page_id] = cached
+                    continue
+                result = convert_markdown(response.get("markdown") or "")
+                cached = _RowContent(
+                    edited=edited,
+                    markdown=_cut_content(result.markdown, bool(response.get("truncated"))),
+                    fetched=now,
+                    expiring=result.has_expiring_files,
+                )
+                fetched += 1
+                _LOGGER.debug(
+                    "%s: content of %r fetched (%s): %s chars",
+                    self.subentry.title,
+                    object_title(row),
+                    reason,
+                    len(cached.markdown),
+                )
+            kept[page_id] = cached
+        if len(rows) > CONTENT_MAX_ROWS:
+            _LOGGER.debug(
+                "%s: content shown for the first %s of %s rows",
+                self.subentry.title,
+                CONTENT_MAX_ROWS,
+                len(rows),
+            )
+        if fetched or failed:
+            _LOGGER.debug("%s: content fetched for %s rows, %s failed", self.subentry.title, fetched, failed)
+        self._contents = kept
+        return {page_id: c.markdown for page_id, c in kept.items() if c.markdown}
 
     def _merge_recent_writes(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Prefer rows written from HA when the query has not caught up yet."""
