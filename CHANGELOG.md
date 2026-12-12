@@ -1,0 +1,22 @@
+# Changelog
+
+## 0.2.0
+
+- New database option **Show page content**: each visible row's page content is fetched as markdown and shown under its todo item (after a horizontal rule) and as `content` in the table sensor's rows.
+  - It is fetched only for new or changed rows, when Notion file links are about to expire, or when a row was edited just before the last fetch.
+  - The first 50 visible rows are covered, each cut to 6000 characters.
+- The content is read-only. When a description edited in Home Assistant is written back, the content is stripped, so only the description property changes.
+- A row whose content can't be read keeps its last content instead of failing the update.
+- The option is on by default for new databases. Existing databases get it when their settings are saved again.
+- README example: rows you tap to read, using `<details>` in a markdown card.
+- GitHub releases are now created automatically for every version tag.
+
+## 0.1.1
+
+- Ready for the Home Assistant Marketplace: brand icons, manifest categories, and CI with the HACS and hassfest checks.
+
+## 0.1.0
+
+- First version: Notion databases as todo lists and table sensors, pages as markdown content and property sensors.
+- Sign-in with an internal integration token or OAuth.
+- Debug logging is on by default.
