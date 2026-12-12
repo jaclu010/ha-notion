@@ -22,6 +22,7 @@ from custom_components.notion_workspace.mapping import (
     compose_description,
     create_payload,
     default_columns,
+    default_sorts,
     detect_todo_mapping,
     drop_old_completed,
     filter_property_ids,
@@ -275,6 +276,25 @@ def test_update_payload_never_writes_content() -> None:
         description=old.description.replace("Innehåll", "Hack"),
     )
     assert edited == {}
+
+
+def test_default_sorts_by_due_date() -> None:
+    cfg = detect_todo_mapping(PROPS)
+    assert default_sorts({**cfg, "todo_enabled": True}) == [
+        {"property": "due%3F", "direction": "ascending"},
+        {"timestamp": "created_time", "direction": "ascending"},
+    ]
+    assert default_sorts({**cfg, "todo_enabled": False}) == [
+        {"timestamp": "created_time", "direction": "ascending"}
+    ]
+
+
+def test_table_rows_due_and_done() -> None:
+    cfg = {**detect_todo_mapping(PROPS), "todo_enabled": True}
+    rows = table_rows([row(), row(ROW_ID_2, due=None, status=OPT_DONE)], [], config=cfg)
+    assert (rows[0]["due"], rows[0]["done"]) == ("2026-10-20", False)
+    assert (rows[1]["due"], rows[1]["done"]) == (None, True)
+    assert "due" not in table_rows([row()], [])[0]
 
 
 def test_table_rows_content() -> None:

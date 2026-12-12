@@ -64,7 +64,7 @@ Deleting items is not supported from Home Assistant on purpose. Items are only c
 | Entity | State | Attributes |
 |---|---|---|
 | `todo.<database>` | number of open items | items with summary, status, due date and description (+ extra columns) |
-| `sensor.<database>_table` | number of rows | `columns`, `rows` (per row: `id`, `url`, `title`, `cells`, `values`, and `content` with "Show page content"), `markdown` (GFM table) |
+| `sensor.<database>_table` | number of rows | `columns`, `rows` (per row: `id`, `url`, `title`, `cells`, `values`; `due` and `done` with the todo list; `content` with "Show page content"), `markdown` (GFM table) |
 | `sensor.<page>_content` | last edited time | `markdown`, `title`, `url`, `truncated` |
 | `sensor.<page>_<property>` | property value | `notion_type`, plus lists, user ids, end dates, `full_text` for long text |
 | `binary_sensor.<page>_<property>` | checkbox | |
@@ -122,6 +122,7 @@ content: |
 ## How syncing works
 
 - Databases are polled (default every 60 s). Only the selected properties are downloaded.
+- Without a Notion view, rows are sorted by due date (rows without a date last) when the todo list has a due date property, else by creation time.
 - Writes from Home Assistant show up right away. Changes made in Notion show up on the next poll.
 - With "Show page content", a row's content is downloaded only when the row changed (or its file links are about to expire), not on every poll.
 - Pages are checked every 2 minutes with a cheap request. The content is only downloaded when the page changed, or when links to files hosted by Notion (valid for one hour) are about to expire.

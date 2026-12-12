@@ -35,9 +35,9 @@ from .const import (
     SCHEMA_REFRESH_SECONDS,
 )
 from .mapping import (
-    DEFAULT_SORTS,
     SchemaProperty,
     build_filter,
+    default_sorts,
     drop_old_completed,
     filter_property_ids,
     schema_properties,
@@ -207,10 +207,10 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
                     truncate(self._view.get("sorts")),
                 )
             filter_ = self._view.get("filter")
-            sorts = self._view.get("sorts") or DEFAULT_SORTS
+            sorts = self._view.get("sorts") or default_sorts(self.config)
         else:
             filter_ = build_filter(self.config, props, now)
-            sorts = DEFAULT_SORTS
+            sorts = default_sorts(self.config)
 
         rows = await self.client.query_data_source(
             self.data_source_id,

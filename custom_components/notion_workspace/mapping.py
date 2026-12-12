@@ -55,6 +55,15 @@ COLUMN_TYPES = (
 DEFAULT_SORTS = [{"timestamp": "created_time", "direction": "ascending"}]
 
 
+def default_sorts(config: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Sort order without a view: by due date ascending when the todo list has one (Notion puts
+    rows without a date last), then by creation time."""
+    due = config.get(CONF_DUE_PROPERTY) if config.get(CONF_TODO_ENABLED) else None
+    if due:
+        return [{"property": due, "direction": "ascending"}, *DEFAULT_SORTS]
+    return list(DEFAULT_SORTS)
+
+
 @dataclass(frozen=True, slots=True)
 class SchemaProperty:
     """One property in a data source schema."""
@@ -500,8 +509,14 @@ def table_rows(
     user_names: Mapping[str, str] | None = None,
     schema: Mapping[str, SchemaProperty] | None = None,
     contents: Mapping[str, str] | None = None,
+    config: Mapping[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
-    """Rows for the table sensor attribute; with `contents`, each row also gets its page content."""
+    """Rows for the table sensor attribute.
+
+    With `contents`, each row also gets its page content; with a todo-enabled `config`, its due
+    date (`due`, ISO) and whether it is done (`done`).
+    """
+    todo = bool(config and config.get(CONF_TODO_ENABLED))
     rows = []
     for page in pages:
         title = ""
@@ -519,6 +534,10 @@ def table_rows(
         }
         if contents is not None:
             item["content"] = contents.get(page.get("id") or "", "")
+        if todo and config is not None:
+            fields = todo_fields(page, config, tz=tz, user_names=user_names, schema=schema)
+            item["due"] = _jsonable(fields.due)
+            item["done"] = fields.completed
         rows.append(item)
     return rows
 

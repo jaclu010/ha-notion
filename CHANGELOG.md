@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- Databases without a Notion view are sorted by due date ascending when the todo list has a due date property, with rows without a date last. Before this they were sorted by creation time. With "Show page content" this means the first 50 rows, the ones that get content, are the next ones due.
+- The table sensor's rows also carry `due` (ISO date) and `done` (true/false) when the todo list is enabled, so templates can pick the next open items.
+
 ## 0.2.0
 
 - New database option **Show page content**: each visible row's page content is fetched as markdown and shown under its todo item (after a horizontal rule) and as `content` in the table sensor's rows.

@@ -50,6 +50,9 @@ async def test_setup_creates_entities(hass: HomeAssistant, aioclient_mock: Aioht
     assert "content" not in table.attributes["rows"][0]  # "show page content" is off by default
     assert not [c for c in aioclient_mock.mock_calls if str(c[1]).endswith(f"{ROW_ID_1}/markdown")]
     assert table.attributes["markdown"].startswith("| Uppgift | Ansvarig | Taggar |")
+    query = next(c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/query"))
+    assert query[2]["sorts"][0] == {"property": "due%3F", "direction": "ascending"}  # v0.2.1
+    assert (table.attributes["rows"][0]["due"], table.attributes["rows"][0]["done"]) == ("2026-10-20", False)
 
     content = hass.states.get("sensor.husets_manual_content")
     assert content.state == "2026-10-11T09:15:00+00:00"
