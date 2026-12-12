@@ -74,7 +74,7 @@
         "data_description": {
           "view_id": "Use the filter and sort order of a view (for example \"My tasks\"). Leave empty for all rows.",
           "columns": "Shown under each todo item and in the table sensor.",
-          "show_content": "Fetches each row's page content as markdown (one request per row when it changes, first 50 rows). Shown under each todo item and in the table sensor's rows; read-only.",
+          "show_content": "Fetches each row's page content as markdown (one request per row when it changes, first 50 rows) into the table sensor's rows, for dashboards. Not shown in the todo list. Read-only.",
           "scan_interval": "How often Notion is polled."
         },
         "sections": {
@@ -174,7 +174,7 @@
           "data_description": {
             "view_id": "Use the filter and sort order of a view (for example \"My tasks\"). Leave empty for all rows.",
             "columns": "Shown under each todo item and in the table sensor.",
-            "show_content": "Fetches each row's page content as markdown (one request per row when it changes, first 50 rows). Shown under each todo item and in the table sensor's rows; read-only.",
+            "show_content": "Fetches each row's page content as markdown (one request per row when it changes, first 50 rows) into the table sensor's rows, for dashboards. Not shown in the todo list. Read-only.",
             "scan_interval": "How often Notion is polled."
           },
           "sections": {

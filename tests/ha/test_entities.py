@@ -95,7 +95,7 @@ async def test_todo_items_and_update(hass: HomeAssistant, aioclient_mock: Aiohtt
 
 
 async def test_row_content(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
-    """With "show page content", each row's page markdown is in the todo description and the table."""
+    """With "show page content", each row's page markdown is in the table sensor (not the todo list)."""
     mock_notion(aioclient_mock)
     entry = await _setup(hass, aioclient_mock, database={CONF_SHOW_CONTENT: True})
 
@@ -108,7 +108,8 @@ async def test_row_content(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
         TODO_DOMAIN, "get_items", {"entity_id": "todo.hemmafix"}, blocking=True, return_response=True
     )
     description = result["todo.hemmafix"]["items"][0]["description"]
-    assert description == f"**Ansvarig:** Testa Testsson · **Taggar:** El{CONTENT_SEPARATOR}{content}"
+    assert description == "**Ansvarig:** Testa Testsson · **Taggar:** El"  # v0.2.2: no content in the todo list
+    assert CONTENT_SEPARATOR not in description
 
     # Unchanged rows are not fetched again.
     coordinator = next(

@@ -51,7 +51,7 @@ A secret from an internal integration (`notion.so/profile/integrations`) also wo
 3. Settings per database:
    - **Notion view**: reuse the filter and sort order of a view, for example "My tasks".
    - **Extra columns**: shown under each todo item and in the table sensor.
-   - **Show page content**: fetches each row's page content as markdown and shows it under the todo item (after a horizontal rule) and as `content` in the table sensor's rows. Read-only: edits to it in Home Assistant are ignored, the description property can still be edited. One request per new or changed row, for the first 50 visible rows, each cut to 6000 characters.
+   - **Show page content**: fetches each row's page content as markdown into the table sensor's rows (`content`), for dashboards, for example a popup per row. It is not shown in the todo list. It is fetched only for new or changed rows, for the first 50 visible rows, each cut to 6000 characters.
    - **Todo list**: done property (status or checkbox), which status values mean *done*, the value used when un-checking, due date, description, "assign new items to me", and for how many days done items stay visible.
 4. Settings per page: show content as markdown, and which properties become entities.
 
