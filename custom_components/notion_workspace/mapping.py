@@ -5,18 +5,21 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .api import plain_text
 from .const import (
     CONF_ASSIGNEE_PROPERTY,
+    CONF_CALENDAR_PROPERTY,
     CONF_COLUMNS,
     CONF_COMPLETED_DAYS,
     CONF_DESCRIPTION_PROPERTY,
     CONF_DONE_PROPERTY,
     CONF_DONE_VALUES,
     CONF_DUE_PROPERTY,
+    CONF_FILTER,
     CONF_OPEN_VALUE,
     CONF_TITLE_PROPERTY,
     CONF_TODO_ENABLED,
@@ -199,9 +202,14 @@ def default_columns(props: Sequence[SchemaProperty], mapping: Mapping[str, Any],
 
 
 def build_filter(
-    config: Mapping[str, Any], props: Sequence[SchemaProperty], now: datetime
+    config: Mapping[str, Any], props: Sequence[SchemaProperty], now: datetime, *, flat: bool = False
 ) -> dict[str, Any] | None:
-    """Server side filter for a todo list without a view: open, or recently edited."""
+    """Server side filter for a todo list without a view: open, or recently edited.
+
+    With `flat`, "open" for a status with several done values is written as "is one of the
+    other options" (an "or" of equals) instead of an "and" of does_not_equal, so the filter
+    can be combined with more conditions within Notion's two levels of nesting.
+    """
     if not config.get(CONF_TODO_ENABLED):
         return None
     done = schema_by_id(props).get(config.get(CONF_DONE_PROPERTY) or "")
@@ -215,18 +223,23 @@ def build_filter(
             return None
         conds = [{"property": done.id, "status": {"does_not_equal": name}} for name in names]
         open_cond = conds[0] if len(conds) == 1 else {"and": conds}
+        if flat and len(conds) > 1:
+            done_ids = set(config.get(CONF_DONE_VALUES) or [])
+            others = [
+                o["name"] for o in status_options(done) if o.get("id") not in done_ids and o.get("name")
+            ]
+            eqs = [{"property": done.id, "status": {"equals": name}} for name in others]
+            open_cond = eqs[0] if len(eqs) == 1 else {"or": eqs}
     else:
         return None
     days = int(config.get(CONF_COMPLETED_DAYS, DEFAULT_COMPLETED_DAYS))
     if days <= 0:
         return open_cond
     since = (now - timedelta(days=days)).replace(microsecond=0).isoformat()
-    return {
-        "or": [
-            open_cond,
-            {"timestamp": "last_edited_time", "last_edited_time": {"on_or_after": since}},
-        ]
-    }
+    recent = {"timestamp": "last_edited_time", "last_edited_time": {"on_or_after": since}}
+    if "or" in open_cond:
+        return {"or": [*open_cond["or"], recent]}
+    return {"or": [open_cond, recent]}
 
 
 def filter_property_ids(config: Mapping[str, Any]) -> list[str]:
@@ -234,12 +247,20 @@ def filter_property_ids(config: Mapping[str, Any]) -> list[str]:
     ids: list[str] = []
     keys = [CONF_TITLE_PROPERTY]
     if config.get(CONF_TODO_ENABLED):
-        keys += [CONF_DONE_PROPERTY, CONF_DUE_PROPERTY, CONF_DESCRIPTION_PROPERTY]
+        keys += [CONF_DONE_PROPERTY, CONF_DUE_PROPERTY, CONF_DESCRIPTION_PROPERTY, CONF_ASSIGNEE_PROPERTY]
+    # 0.3.0: the calendar date and the filter's properties (for the client-side fallback).
+    keys.append(CONF_CALENDAR_PROPERTY)
     for key in keys:
         value = config.get(key)
         if value and value not in ids:
             ids.append(value)
-    for column in config.get(CONF_COLUMNS) or []:
+    extra = list(config.get(CONF_COLUMNS) or [])
+    filter_ = config.get(CONF_FILTER) or {}
+    for part in ("options", "people", "checkbox"):
+        extra += list(filter_.get(part) or {})
+    if (filter_.get("date") or {}).get("property"):
+        extra.append(filter_["date"]["property"])
+    for column in extra:
         if column not in ids:
             ids.append(column)
     return ids
@@ -562,3 +583,89 @@ def table_markdown(
         cells = [title] + [_cell(str(row["cells"].get(name, ""))) for name in column_names]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
+
+
+# Calendar
+
+
+@dataclass(frozen=True, slots=True)
+class CalendarSpan:
+    """When a row happens: dates for all-day rows (end exclusive), aware datetimes otherwise."""
+
+    start: date | datetime
+    end: date | datetime
+
+    @property
+    def all_day(self) -> bool:
+        """True for date-only values."""
+        return not isinstance(self.start, datetime)
+
+
+def _calendar_point(value: str | None, zone: str | None, tz: tzinfo | None) -> date | datetime | None:
+    if not value:
+        return None
+    if len(value) == 10:
+        return date.fromisoformat(value)
+    parsed = datetime.fromisoformat(value)
+    if parsed.tzinfo is None:
+        # A date with a time zone of its own can come without an offset.
+        zone_info: tzinfo = UTC
+        if zone:
+            try:
+                zone_info = ZoneInfo(zone)
+            except (ZoneInfoNotFoundError, ValueError):
+                zone_info = UTC
+        parsed = parsed.replace(tzinfo=zone_info)
+    return parsed.astimezone(tz) if tz else parsed
+
+
+def calendar_span(
+    page: Mapping[str, Any],
+    prop_id: str | None,
+    *,
+    tz: tzinfo | None = None,
+    default_duration: timedelta = timedelta(hours=1),
+) -> CalendarSpan | None:
+    """The calendar span of a row's date property, None without a date.
+
+    Notion's end date is inclusive for all-day ranges; the returned end is exclusive (the
+    day after), as Home Assistant expects. Timed values without an end last
+    `default_duration`. A range mixing a date and a datetime is treated as all-day.
+    """
+    prop = _page_prop(page, prop_id)
+    if prop is None or prop.get("type") != "date" or not prop.get("date"):
+        return None
+    value = prop["date"]
+    zone = value.get("time_zone")
+    start = _calendar_point(value.get("start"), zone, tz)
+    if start is None:
+        return None
+    end = _calendar_point(value.get("end"), zone, tz)
+    if isinstance(start, datetime) and isinstance(end, datetime):
+        return CalendarSpan(start, end if end > start else start + default_duration)
+    if isinstance(start, datetime) and end is None:
+        return CalendarSpan(start, start + default_duration)
+    start_day = start.date() if isinstance(start, datetime) else start
+    end_day = end.date() if isinstance(end, datetime) else end
+    if end_day is None or end_day < start_day:
+        end_day = start_day
+    return CalendarSpan(start_day, end_day + timedelta(days=1))
+
+
+def calendar_description(
+    page: Mapping[str, Any],
+    config: Mapping[str, Any],
+    *,
+    tz: tzinfo | None = None,
+    user_names: Mapping[str, str] | None = None,
+    schema: Mapping[str, SchemaProperty] | None = None,
+) -> str | None:
+    """Description of a calendar event: the description property and the column line."""
+    desc_prop = _page_prop(page, config.get(CONF_DESCRIPTION_PROPERTY))
+    text = (
+        plain_text(desc_prop.get("rich_text")) if desc_prop and desc_prop.get("type") == "rich_text" else None
+    )
+    line = column_line(
+        column_values(page, config.get(CONF_COLUMNS) or [], tz=tz, user_names=user_names, schema=schema)
+    )
+    return compose_description(text or None, line)
