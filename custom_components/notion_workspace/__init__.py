@@ -12,7 +12,10 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_entry_oauth2_flow
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
 from .api import NotionAuthError, NotionClient, NotionError
 from .const import (
@@ -20,6 +23,7 @@ from .const import (
     CONF_API_TOKEN,
     CONF_AUTH_TYPE,
     CONF_DEBUG,
+    CONF_EDITABLE,
     CONF_USER_ID,
     DEFAULT_DEBUG,
     DOMAIN,
@@ -27,11 +31,27 @@ from .const import (
     SUBENTRY_PAGE,
 )
 from .coordinator import NotionDatabaseCoordinator, NotionPageCoordinator
+from .filters import subentry_unique_id
+from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 _PACKAGE_LOGGER = logging.getLogger(__package__)
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR, Platform.TODO]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.CALENDAR,
+    Platform.DATE,
+    Platform.DATETIME,
+    Platform.EVENT,
+    Platform.NUMBER,
+    Platform.SELECT,
+    Platform.SENSOR,
+    Platform.SWITCH,
+    Platform.TEXT,
+    Platform.TODO,
+]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type NotionConfigEntry = ConfigEntry[NotionRuntimeData]
 
@@ -90,6 +110,12 @@ async def _token_getter(hass: HomeAssistant, entry: ConfigEntry):
     return static_token
 
 
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register the actions."""
+    async_setup_services(hass)
+    return True
+
+
 async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Migrate an entry to the current config version."""
     if entry.version > 1:
@@ -101,6 +127,17 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             entry, options={**entry.options, CONF_DEBUG: False}, minor_version=2
         )
         _LOGGER.info("Debug mode turned off (now off by default); turn it on again under Configure")
+    if entry.minor_version < 3:
+        # 0.3.0: a database can be added more than once (with different filters), so its
+        # subentry unique id is no longer the bare data source id. Entities and devices are
+        # keyed on the subentry id, which does not change.
+        for subentry in list(entry.subentries.values()):
+            if subentry.subentry_type == SUBENTRY_DATABASE:
+                unique_id = subentry_unique_id(subentry.data)
+                if subentry.unique_id != unique_id:
+                    hass.config_entries.async_update_subentry(entry, subentry, unique_id=unique_id)
+        hass.config_entries.async_update_entry(entry, minor_version=3)
+        _LOGGER.debug("Migrated %s to 1.3 (database subentry unique ids)", entry.title)
     return True
 
 
@@ -134,9 +171,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: NotionConfigEntry) -> bo
             raise coordinator.last_exception
 
     entry.runtime_data = runtime
+    _remove_replaced_sensors(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     return True
+
+
+def _remove_replaced_sensors(hass: HomeAssistant, entry: NotionConfigEntry) -> None:
+    """Remove read-only property sensors of page properties that are now editable entities."""
+    registry = er.async_get(hass)
+    for subentry_id, subentry in entry.subentries.items():
+        for key in subentry.data.get(CONF_EDITABLE) or []:
+            for domain in (Platform.SENSOR, Platform.BINARY_SENSOR):
+                entity_id = registry.async_get_entity_id(domain, DOMAIN, f"{subentry_id}_prop_{key}")
+                if entity_id:
+                    registry.async_remove(entity_id)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: NotionConfigEntry) -> None:

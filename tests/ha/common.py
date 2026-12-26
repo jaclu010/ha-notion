@@ -29,6 +29,7 @@ from custom_components.notion_workspace.const import (
     SUBENTRY_DATABASE,
     SUBENTRY_PAGE,
 )
+from custom_components.notion_workspace.filters import subentry_unique_id
 from custom_components.notion_workspace.mapping import detect_todo_mapping, schema_properties
 from tests.fixtures import (
     DATA_SOURCE,
@@ -40,7 +41,10 @@ from tests.fixtures import (
     ROW_ID_1,
     ROW_MARKDOWN,
     USER,
+    USER_2,
     USER_ID,
+    USER_ID_2,
+    USERS,
     row,
 )
 
@@ -78,8 +82,15 @@ def page_subentry_data() -> dict[str, Any]:
 
 
 def mock_entry(database: dict[str, Any] | None = None, **kwargs: Any) -> MockConfigEntry:
-    """A config entry with one database and one page subentry; `database` overrides the database data."""
+    """A config entry with one database and one page subentry; `database` overrides the database data.
+
+    Created at the current config version (1.3) unless `minor_version` says otherwise; older
+    versions get the database subentry unique id of their time (the data source id).
+    """
+    minor_version = kwargs.pop("minor_version", 3)
+    database_data = database_subentry_data(**(database or {}))
     return MockConfigEntry(
+        minor_version=minor_version,
         domain=DOMAIN,
         title="Testarbetsyta",
         unique_id=f"user-{USER_ID}",
@@ -87,10 +98,10 @@ def mock_entry(database: dict[str, Any] | None = None, **kwargs: Any) -> MockCon
         options=kwargs.pop("options", {}),
         subentries_data=[
             ConfigSubentryData(
-                data=database_subentry_data(**(database or {})),
+                data=database_data,
                 subentry_type=SUBENTRY_DATABASE,
                 title="Hemmafix",
-                unique_id=DATA_SOURCE_ID,
+                unique_id=subentry_unique_id(database_data) if minor_version >= 3 else DATA_SOURCE_ID,
             ),
             ConfigSubentryData(
                 data=page_subentry_data(),
@@ -106,6 +117,8 @@ def mock_entry(database: dict[str, Any] | None = None, **kwargs: Any) -> MockCon
 def mock_notion(aioclient_mock: AiohttpClientMocker, rows: list[dict[str, Any]] | None = None) -> None:
     aioclient_mock.get(f"{NOTION_API_BASE}/users/me", json=ME)
     aioclient_mock.get(f"{NOTION_API_BASE}/users/{USER_ID}", json=USER)
+    aioclient_mock.get(f"{NOTION_API_BASE}/users/{USER_ID_2}", json=USER_2)
+    aioclient_mock.get(f"{NOTION_API_BASE}/users?page_size=100", json=USERS)
     aioclient_mock.get(f"{NOTION_API_BASE}/data_sources/{DATA_SOURCE_ID}", json=DATA_SOURCE)
     aioclient_mock.post(
         f"{NOTION_API_BASE}/data_sources/{DATA_SOURCE_ID}/query",

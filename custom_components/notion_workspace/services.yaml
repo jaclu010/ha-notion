@@ -1,0 +1,57 @@
+set_property:
+  fields:
+    item:
+      example: "44444444-4444-4444-8444-444444444441"
+      selector:
+        text:
+    entity_id:
+      selector:
+        entity:
+          integration: notion_workspace
+    property:
+      example: "Status"
+      selector:
+        text:
+    value:
+      example: "Pågår"
+      selector:
+        object:
+    properties:
+      example: '{"Status": "Pågår", "Förfaller": "2026-12-24"}'
+      selector:
+        object:
+    create_options:
+      default: false
+      selector:
+        boolean:
+create_item:
+  fields:
+    entity_id:
+      selector:
+        entity:
+          integration: notion_workspace
+          domain: todo
+    database:
+      selector:
+        text:
+    title:
+      required: true
+      example: "Byt filter i fläkten"
+      selector:
+        text:
+    properties:
+      example: '{"Ansvarig": "me", "Förfaller": "2026-12-24"}'
+      selector:
+        object:
+    content:
+      selector:
+        text:
+          multiline: true
+    icon:
+      example: "🔧"
+      selector:
+        text:
+    create_options:
+      default: false
+      selector:
+        boolean:

@@ -1,0 +1,34 @@
+{
+  "entity": {
+    "event": {
+      "changes": {
+        "default": "mdi:bell-ring-outline",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "item_added": "mdi:playlist-plus",
+              "item_removed": "mdi:playlist-remove",
+              "item_completed": "mdi:check-circle-outline",
+              "item_reopened": "mdi:restore",
+              "item_changed": "mdi:pencil-outline",
+              "bulk_change": "mdi:format-list-bulleted-square"
+            }
+          }
+        }
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "default": "mdi:calendar-month-outline"
+      }
+    }
+  },
+  "services": {
+    "set_property": {
+      "service": "mdi:pencil"
+    },
+    "create_item": {
+      "service": "mdi:plus-box-outline"
+    }
+  }
+}

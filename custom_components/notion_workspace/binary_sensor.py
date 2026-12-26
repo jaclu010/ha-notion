@@ -10,7 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import NotionConfigEntry
-from .const import CONF_PROPERTIES, CONF_PROPERTY_META
+from .const import CONF_EDITABLE, CONF_PROPERTIES, CONF_PROPERTY_META
 from .coordinator import NotionPageCoordinator
 from .entity import NotionEntity
 from .properties import KIND_BINARY, convert, page_property_by_id
@@ -30,7 +30,9 @@ async def async_setup_entry(
         entities = [
             NotionPagePropertyBinarySensor(coordinator, subentry, key, meta[key])
             for key in subentry.data.get(CONF_PROPERTIES) or []
-            if key in meta and meta[key]["kind"] == KIND_BINARY
+            if key in meta
+            and meta[key]["kind"] == KIND_BINARY
+            and key not in (subentry.data.get(CONF_EDITABLE) or [])
         ]
         if entities:
             async_add_entities(entities, config_subentry_id=subentry_id)

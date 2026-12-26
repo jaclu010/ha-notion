@@ -15,6 +15,7 @@ from . import NotionConfigEntry
 from .api import object_icon, object_title
 from .const import (
     CONF_COLUMNS,
+    CONF_EDITABLE,
     CONF_PROPERTIES,
     CONF_PROPERTY_META,
     CONF_SHOW_CONTENT,
@@ -57,8 +58,9 @@ async def async_setup_entry(
             if subentry.data.get(CONF_SHOW_MARKDOWN, True):
                 entities.append(NotionPageContentSensor(coordinator, subentry))
             meta = subentry.data.get(CONF_PROPERTY_META) or {}
+            editable = set(subentry.data.get(CONF_EDITABLE) or [])
             for key in subentry.data.get(CONF_PROPERTIES) or []:
-                if key in meta and meta[key]["kind"] != KIND_BINARY:
+                if key in meta and meta[key]["kind"] != KIND_BINARY and key not in editable:
                     entities.append(NotionPagePropertySensor(coordinator, subentry, key, meta[key]))
         async_add_entities(entities, config_subentry_id=subentry_id)
 

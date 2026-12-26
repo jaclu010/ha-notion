@@ -28,8 +28,14 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: NotionC
         if coordinator is not None:
             info["last_update_success"] = coordinator.last_update_success
             info["last_exception"] = repr(coordinator.last_exception) if coordinator.last_exception else None
-            if isinstance(coordinator, NotionDatabaseCoordinator) and coordinator.data is not None:
-                info["rows"] = len(coordinator.data.rows)
+            if isinstance(coordinator, NotionDatabaseCoordinator):
+                info["unique_id"] = subentry.unique_id
+                # 0.3.0: how the subentry filter was applied (none/server/client) and change events.
+                info["filter_mode"] = coordinator.filter_mode
+                info["events_fired"] = coordinator.events_fired
+                if coordinator.data is not None:
+                    info["rows"] = len(coordinator.data.rows)
+                    info["last_events"] = [event.type for event in coordinator.data.events]
         subentries[subentry_id] = info
     diagnostics: dict[str, Any] = {
         "entry": {"data": async_redact_data(dict(entry.data), TO_REDACT), "options": dict(entry.options)},

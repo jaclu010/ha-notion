@@ -38,6 +38,7 @@ async def test_setup_creates_entities(hass: HomeAssistant, aioclient_mock: Aioht
         "sensor.husets_manual_content",
         "sensor.husets_manual_last_edited",
         "sensor.husets_manual_created_by",
+        "event.hemmafix_changes",  # v0.3.0
     }
 
     todo = hass.states.get("todo.hemmafix")
@@ -108,7 +109,9 @@ async def test_row_content(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
         TODO_DOMAIN, "get_items", {"entity_id": "todo.hemmafix"}, blocking=True, return_response=True
     )
     description = result["todo.hemmafix"]["items"][0]["description"]
-    assert description == "**Ansvarig:** Testa Testsson · **Taggar:** El"  # v0.2.2: no content in the todo list
+    assert (
+        description == "**Ansvarig:** Testa Testsson · **Taggar:** El"
+    )  # v0.2.2: no content in the todo list
     assert CONTENT_SEPARATOR not in description
 
     # Unchanged rows are not fetched again.
@@ -191,7 +194,7 @@ async def test_migration_turns_debug_off(hass: HomeAssistant, aioclient_mock: Ai
     logger.setLevel(logging.NOTSET)
     mock_notion(aioclient_mock)
     entry = await _setup(hass, aioclient_mock, options={CONF_DEBUG: True}, minor_version=1)
-    assert entry.minor_version == 2
+    assert entry.minor_version == 3
     assert entry.options[CONF_DEBUG] is False
     assert logger.level == logging.NOTSET
 

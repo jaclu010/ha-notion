@@ -57,7 +57,7 @@ def test_changed_with_property_names_and_added_assignees() -> None:
     [event] = diff(before, snap(page), done_property_name="Status")
     data = event.as_dict()
     assert data["type"] == "item_changed"
-    assert data["changed_properties"] == ["Förfaller", "Ansvarig"]
+    assert data["changed_properties"] == ["Status", "Förfaller", "Ansvarig"]  # not done: a plain change
     assert data["added_assignees"] == ["Prova Provsson"]
     assert data["removed_assignees"] == []
     assert data["assignees"] == ["Testa Testsson", "Prova Provsson"]

@@ -69,13 +69,15 @@
           "view_id": "Notion-vy",
           "columns": "Extra kolumner",
           "show_content": "Visa sidans innehåll",
-          "scan_interval": "Uppdateringsintervall"
+          "scan_interval": "Uppdateringsintervall",
+          "calendar_property": "Kalender"
         },
         "data_description": {
           "view_id": "Använd filter och sortering från en vy (t.ex. \"My tasks\"). Lämna tomt för alla rader.",
           "columns": "Visas under varje uppgift och i tabell-sensorn.",
           "show_content": "Hämtar varje rads sidinnehåll som markdown (en förfrågan per rad när den ändrats, de första 50 raderna) till tabellsensorns rader, för dashboards. Visas inte i todo-listan. Går inte att redigera.",
-          "scan_interval": "Hur ofta Notion hämtas."
+          "scan_interval": "Hur ofta Notion hämtas.",
+          "calendar_property": "Datumegenskap som visas som en kalenderentitet (en händelse per rad). Endast läsning. Lämna tomt för ingen kalender."
         },
         "sections": {
           "todo": {
@@ -101,6 +103,24 @@
               "assignee_property": "Valfri people-property som sätts till dig på nya uppgifter, så att de syns i vyer som filtrerar på dig.",
               "completed_days": "Klara uppgifter som ändrades för längre sedan döljs. 0 döljer dem direkt."
             }
+          },
+          "filter": {
+            "name": "Filter",
+            "description": "Bara rader som uppfyller alla villkor visas (filtret skickas till Notion med frågan). Lägg till samma databas igen med ett annat filter för att till exempel få en lista per person.",
+            "data": {
+              "filter_options": "Status eller val är",
+              "filter_people": "Personer innehåller",
+              "filter_checkbox": "Kryssruta är",
+              "filter_date_property": "Datumegenskap",
+              "filter_date_mode": "Datumvillkor",
+              "filter_date_days": "Dagar framåt"
+            },
+            "data_description": {
+              "filter_options": "Rader med något av de här alternativen. Alternativ för samma egenskap kombineras med ELLER.",
+              "filter_people": "Rader som är tilldelade någon av de här personerna. ”me” är användaren som token tillhör.",
+              "filter_checkbox": "Rader där kryssrutan är ikryssad (☑) eller inte (☐).",
+              "filter_date_days": "För ”inom de närmaste dagarna”: 0 betyder bara i dag."
+            }
           }
         }
       },
@@ -111,12 +131,14 @@
           "name": "Namn",
           "show_markdown": "Visa innehåll som markdown",
           "properties": "Properties som entiteter",
-          "scan_interval": "Uppdateringsintervall"
+          "scan_interval": "Uppdateringsintervall",
+          "editable_properties": "Redigerbara egenskaper"
         },
         "data_description": {
           "show_markdown": "Lägger till en sensor med sidans innehåll i attributet markdown.",
           "properties": "Varje vald property blir en sensor (checkboxar blir binära sensorer).",
-          "scan_interval": "Hur ofta sidan kontrolleras. Innehållet laddas bara ner när det har ändrats."
+          "scan_interval": "Hur ofta sidan kontrolleras. Innehållet laddas bara ner när det har ändrats.",
+          "editable_properties": "De här egenskaperna blir entiteter som du kan ändra från Home Assistant (val, tal, brytare, datum, datum och tid, text) i stället för sensorer. Ändringar skrivs till Notion direkt."
         }
       }
     },
@@ -169,13 +191,15 @@
             "view_id": "Notion-vy",
             "columns": "Extra kolumner",
             "show_content": "Visa sidans innehåll",
-            "scan_interval": "Uppdateringsintervall"
+            "scan_interval": "Uppdateringsintervall",
+            "calendar_property": "Kalender"
           },
           "data_description": {
             "view_id": "Använd filter och sortering från en vy (t.ex. \"My tasks\"). Lämna tomt för alla rader.",
             "columns": "Visas under varje uppgift och i tabell-sensorn.",
             "show_content": "Hämtar varje rads sidinnehåll som markdown (en förfrågan per rad när den ändrats, de första 50 raderna) till tabellsensorns rader, för dashboards. Visas inte i todo-listan. Går inte att redigera.",
-            "scan_interval": "Hur ofta Notion hämtas."
+            "scan_interval": "Hur ofta Notion hämtas.",
+            "calendar_property": "Datumegenskap som visas som en kalenderentitet (en händelse per rad). Endast läsning. Lämna tomt för ingen kalender."
           },
           "sections": {
             "todo": {
@@ -201,18 +225,37 @@
                 "assignee_property": "Valfri people-property som sätts till dig på nya uppgifter, så att de syns i vyer som filtrerar på dig.",
                 "completed_days": "Klara uppgifter som ändrades för längre sedan döljs. 0 döljer dem direkt."
               }
+            },
+            "filter": {
+              "name": "Filter",
+              "description": "Bara rader som uppfyller alla villkor visas (filtret skickas till Notion med frågan). Lägg till samma databas igen med ett annat filter för att till exempel få en lista per person.",
+              "data": {
+                "filter_options": "Status eller val är",
+                "filter_people": "Personer innehåller",
+                "filter_checkbox": "Kryssruta är",
+                "filter_date_property": "Datumegenskap",
+                "filter_date_mode": "Datumvillkor",
+                "filter_date_days": "Dagar framåt"
+              },
+              "data_description": {
+                "filter_options": "Rader med något av de här alternativen. Alternativ för samma egenskap kombineras med ELLER.",
+                "filter_people": "Rader som är tilldelade någon av de här personerna. ”me” är användaren som token tillhör.",
+                "filter_checkbox": "Rader där kryssrutan är ikryssad (☑) eller inte (☐).",
+                "filter_date_days": "För ”inom de närmaste dagarna”: 0 betyder bara i dag."
+              }
             }
           }
         }
       },
       "error": {
         "done_property_required": "Välj en klar-property eller stäng av todo-listan.",
-        "done_values_required": "Välj minst ett värde som betyder klar."
+        "done_values_required": "Välj minst ett värde som betyder klar.",
+        "duplicate_filter": "Databasen är redan tillagd med samma vy och filter. Ändra filtret eller vyn."
       },
       "abort": {
         "entry_not_loaded": "Notion-integrationen är inte laddad. Åtgärda huvudposten först.",
         "cannot_connect": "Kunde inte nå Notion.",
-        "no_databases": "Inga fler databaser hittades. Alla synliga databaser är redan tillagda.",
+        "no_databases": "Inga databaser hittades. Dela först en databas med integrationen i Notion.",
         "reconfigure_successful": "Inställningarna är sparade."
       }
     },
@@ -241,12 +284,14 @@
             "name": "Namn",
             "show_markdown": "Visa innehåll som markdown",
             "properties": "Properties som entiteter",
-            "scan_interval": "Uppdateringsintervall"
+            "scan_interval": "Uppdateringsintervall",
+            "editable_properties": "Redigerbara egenskaper"
           },
           "data_description": {
             "show_markdown": "Lägger till en sensor med sidans innehåll i attributet markdown.",
             "properties": "Varje vald property blir en sensor (checkboxar blir binära sensorer).",
-            "scan_interval": "Hur ofta sidan kontrolleras. Innehållet laddas bara ner när det har ändrats."
+            "scan_interval": "Hur ofta sidan kontrolleras. Innehållet laddas bara ner när det har ändrats.",
+            "editable_properties": "De här egenskaperna blir entiteter som du kan ändra från Home Assistant (val, tal, brytare, datum, datum och tid, text) i stället för sensorer. Ändringar skrivs till Notion direkt."
           }
         }
       },
@@ -277,6 +322,28 @@
       "last_edited_by": {
         "name": "Ändrad av"
       }
+    },
+    "event": {
+      "changes": {
+        "name": "Ändringar",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "item_added": "Uppgift tillagd",
+              "item_removed": "Uppgift borttagen",
+              "item_completed": "Uppgift klar",
+              "item_reopened": "Uppgift återöppnad",
+              "item_changed": "Uppgift ändrad",
+              "bulk_change": "Många ändringar"
+            }
+          }
+        }
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Kalender"
+      }
     }
   },
   "exceptions": {
@@ -288,6 +355,138 @@
     },
     "write_failed": {
       "message": "Notion avvisade ändringen: {error}"
+    },
+    "integration_not_loaded": {
+      "message": "Ingen Notion Workspace-post är laddad."
+    },
+    "not_notion_entity": {
+      "message": "{entity_id} är inte en entitet för en Notion-databas eller -sida."
+    },
+    "not_configured": {
+      "message": "{item} är varken en tillagd sida eller en rad i en tillagd databas."
+    },
+    "not_loaded_subentry": {
+      "message": "{name} är inte laddad än."
+    },
+    "item_required": {
+      "message": "Ange raden (item) som ska ändras: ett Notion-sid-id, ett uid för en uppgift eller en Notion-länk."
+    },
+    "invalid_item": {
+      "message": "{item} är inte ett Notion-sid-id eller en Notion-länk."
+    },
+    "item_not_in_subentry": {
+      "message": "{item} är inte sidan för {name}."
+    },
+    "no_property": {
+      "message": "Ange en egenskap och ett värde, eller properties."
+    },
+    "unknown_property": {
+      "message": "Det finns ingen egenskap som heter {property}."
+    },
+    "duplicate_property": {
+      "message": "{property} anges mer än en gång."
+    },
+    "unsupported_type": {
+      "message": "{property} är en egenskap av typen {type}, som inte kan ändras från Home Assistant."
+    },
+    "unknown_option": {
+      "message": "{value} är inte ett alternativ för {property}. Alternativ: {options}."
+    },
+    "invalid_value": {
+      "message": "{value} är inte ett giltigt värde för {property} (förväntat: {expected})."
+    },
+    "unknown_user": {
+      "message": "Ingen användare som heter {value} hittades för {property}. Använd namnet som det visas i Notion, användarens id eller ”me”."
+    },
+    "ambiguous_user": {
+      "message": "Flera användare heter {value}; använd användarens id för {property}."
+    },
+    "not_a_database": {
+      "message": "{name} är en sida, inte en databas."
+    },
+    "database_required": {
+      "message": "Ange databasen: en att göra-lista eller en annan entitet för den, eller databasens id."
+    },
+    "database_not_found": {
+      "message": "Ingen tillagd databas matchar {database}."
+    },
+    "calendar_failed": {
+      "message": "Kunde inte läsa kalendern från Notion: {error}"
+    }
+  },
+  "selector": {
+    "date_mode": {
+      "options": {
+        "next_days": "Inom de närmaste dagarna",
+        "overdue": "Försenad (före i dag)",
+        "no_date": "Saknar datum"
+      }
+    }
+  },
+  "services": {
+    "set_property": {
+      "name": "Ändra egenskap",
+      "description": "Ändrar en eller flera egenskaper för en databasrad eller en sida i Notion.",
+      "fields": {
+        "item": {
+          "name": "Rad eller sida",
+          "description": "Notion-sid-id, uid för en uppgift eller en Notion-länk. Behövs inte när entiteten hör till en sida."
+        },
+        "entity_id": {
+          "name": "Entitet",
+          "description": "En entitet för sidan, eller att göra-listan som raden hör till."
+        },
+        "property": {
+          "name": "Egenskap",
+          "description": "Egenskapens namn eller id."
+        },
+        "value": {
+          "name": "Värde",
+          "description": "Nytt värde. Datum: ÅÅÅÅ-MM-DD, en ISO-tidpunkt, {start, end} eller tomt för att rensa. Flerval och personer: en lista eller kommaseparerat. Personer: namn, användar-id eller ”me”."
+        },
+        "properties": {
+          "name": "Egenskaper",
+          "description": "Flera egenskaper på en gång: namn → värde. Skrivs i ett och samma anrop."
+        },
+        "create_options": {
+          "name": "Skapa nya alternativ",
+          "description": "Tillåt värden för val och flerval som inte finns som alternativ än (Notion lägger till dem). Statusalternativ skapas aldrig."
+        }
+      }
+    },
+    "create_item": {
+      "name": "Skapa uppgift",
+      "description": "Skapar en rad i en Notion-databas, med egenskaper, sidinnehåll och ikon. Returnerar den nya radens id och url.",
+      "fields": {
+        "entity_id": {
+          "name": "Databasentitet",
+          "description": "Att göra-listan (eller en annan entitet) för databasen."
+        },
+        "database": {
+          "name": "Databas",
+          "description": "I stället för en entitet: databasens namn eller id i integrationen, eller datakällans id."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Den nya radens titel."
+        },
+        "properties": {
+          "name": "Egenskaper",
+          "description": "Egenskapens namn → värde, som för Ändra egenskap."
+        },
+        "content": {
+          "name": "Innehåll",
+          "description": "Sidinnehåll som enkel markdown (rubriker, listor, att göra-punkter, citat, stycken)."
+        },
+        "icon": {
+          "name": "Ikon",
+          "description": "En emoji."
+        },
+        "create_options": {
+          "name": "Skapa nya alternativ",
+          "description": "Tillåt värden för val och flerval som inte finns som alternativ än (Notion lägger till dem)."
+        }
+      }
     }
   }
 }

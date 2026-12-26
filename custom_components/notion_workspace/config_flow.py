@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 import probatio as vol
@@ -50,6 +50,7 @@ from .const import (
     CONF_API_TOKEN,
     CONF_ASSIGNEE_PROPERTY,
     CONF_AUTH_TYPE,
+    CONF_CALENDAR_PROPERTY,
     CONF_COLUMNS,
     CONF_COMPLETED_DAYS,
     CONF_DATA_SOURCE_ID,
@@ -59,6 +60,8 @@ from .const import (
     CONF_DONE_PROPERTY,
     CONF_DONE_VALUES,
     CONF_DUE_PROPERTY,
+    CONF_EDITABLE,
+    CONF_FILTER,
     CONF_OPEN_VALUE,
     CONF_PAGE_ID,
     CONF_PROPERTIES,
@@ -86,6 +89,18 @@ from .const import (
     SUBENTRY_DATABASE,
     SUBENTRY_PAGE,
 )
+from .filters import (
+    DATE_MODES,
+    DATE_NEXT_DAYS,
+    DEFAULT_DATE_DAYS,
+    FILTER_CHECKBOX,
+    FILTER_DATE,
+    FILTER_OPTIONS,
+    FILTER_PEOPLE,
+    ME,
+    normalize_filter,
+    subentry_unique_id,
+)
 from .mapping import (
     SchemaProperty,
     default_columns,
@@ -96,6 +111,7 @@ from .mapping import (
     status_options,
 )
 from .properties import UNSUPPORTED_TYPES, describe_page_properties
+from .writing import WRITABLE_TYPES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,6 +120,13 @@ CONF_PAGES = "pages"
 CONF_PAGE = "page"
 CONF_SEARCH = "search"
 SECTION_TODO = "todo"
+SECTION_FILTER = "filter"
+CONF_FILTER_OPTIONS = "filter_options"
+CONF_FILTER_PEOPLE = "filter_people"
+CONF_FILTER_CHECKBOX = "filter_checkbox"
+CONF_FILTER_DATE_PROPERTY = "filter_date_property"
+CONF_FILTER_DATE_MODE = "filter_date_mode"
+CONF_FILTER_DATE_DAYS = "filter_date_days"
 
 MAX_DATA_SOURCES = 300
 MAX_PAGES = 100
@@ -187,6 +210,8 @@ class DatabaseContext:
     data_source: dict[str, Any]
     props: list[SchemaProperty]
     views: list[tuple[str, str]]
+    # Workspace users (id, name) for the people filter; empty when they cannot be listed.
+    users: list[tuple[str, str]] = field(default_factory=list)
 
     @property
     def title(self) -> str:
@@ -208,7 +233,18 @@ async def load_database_context(client: NotionClient, data_source_id: str) -> Da
             raise
         except NotionError as err:
             _LOGGER.debug("Views for %s not available: %s", data_source_id, err)
-    context = DatabaseContext(data_source, schema_properties(data_source), views)
+    props = schema_properties(data_source)
+    users: list[tuple[str, str]] = []
+    if any(p.type == "people" for p in props):
+        users = sorted(
+            (
+                (u["id"], u.get("name") or u["id"])
+                for u in await client.list_users()
+                if u.get("type") == "person"
+            ),
+            key=lambda u: u[1].casefold(),
+        )
+    context = DatabaseContext(data_source, props, views, users)
     _LOGGER.debug("Database %s: %s properties, %s views", context.title, len(context.props), len(views))
     return context
 
@@ -292,6 +328,7 @@ def database_schema(context: DatabaseContext, defaults: Mapping[str, Any]) -> vo
         SelectOptionDict(value=view_id, label=name) for view_id, name in context.views
     ]
     known_columns = {c["value"] for c in column_choices}
+    filter_section = _filter_schema(context, normalize_filter(defaults.get(CONF_FILTER)))
     return vol.Schema(
         {
             vol.Required(CONF_NAME, default=defaults.get(CONF_NAME, context.title)): TextSelector(),
@@ -307,11 +344,120 @@ def database_schema(context: DatabaseContext, defaults: Mapping[str, Any]) -> vo
                 CONF_SHOW_CONTENT, default=bool(defaults.get(CONF_SHOW_CONTENT, True))
             ): BooleanSelector(),
             vol.Required(SECTION_TODO): section(vol.Schema(todo), {"collapsed": False}),
+            vol.Optional(
+                CONF_CALENDAR_PROPERTY, default=defaults.get(CONF_CALENDAR_PROPERTY) or NONE_VALUE
+            ): _select(prop_options(("date",))),
+            vol.Optional(SECTION_FILTER, default={}): section(
+                vol.Schema(filter_section), {"collapsed": not defaults.get(CONF_FILTER)}
+            ),
             vol.Required(
                 CONF_SCAN_INTERVAL, default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_DATABASE_SCAN_INTERVAL)
             ): _seconds(MIN_SCAN_INTERVAL, 3600, 5),
         }
     )
+
+
+def _filter_schema(context: DatabaseContext, current: Mapping[str, Any]) -> dict[Any, Any]:
+    """Fields of the filter section (only those the schema has properties for)."""
+    props = context.props
+    fields: dict[Any, Any] = {}
+    option_choices = [
+        SelectOptionDict(value=_encode(p.id, o["id"]), label=f"{p.name}: {o.get('name', '')}")
+        for p in props
+        if p.type in ("status", "select")
+        for o in status_options(p)
+    ]
+    if option_choices:
+        fields[
+            vol.Optional(
+                CONF_FILTER_OPTIONS,
+                default=[
+                    _encode(pid, oid) for pid, oids in current.get(FILTER_OPTIONS, {}).items() for oid in oids
+                ],
+            )
+        ] = _select(option_choices, multiple=True)
+    people_props = [p for p in props if p.type == "people"]
+    if people_props:
+        people_choices = [
+            SelectOptionDict(value=_encode(p.id, user_id), label=f"{p.name}: {name}")
+            for p in people_props
+            for user_id, name in [(ME, "⭐ me"), *context.users]
+        ]
+        known = {c["value"] for c in people_choices}
+        fields[
+            vol.Optional(
+                CONF_FILTER_PEOPLE,
+                default=[
+                    value
+                    for pid, users in current.get(FILTER_PEOPLE, {}).items()
+                    for value in (_encode(pid, u) for u in users)
+                    if value in known
+                ],
+            )
+        ] = _select(people_choices, multiple=True)
+    checkbox_choices = [
+        SelectOptionDict(value=_encode(p.id, state), label=f"{p.name}: {'☑' if state == 'true' else '☐'}")
+        for p in props
+        if p.type == "checkbox"
+        for state in ("true", "false")
+    ]
+    if checkbox_choices:
+        fields[
+            vol.Optional(
+                CONF_FILTER_CHECKBOX,
+                default=[
+                    _encode(pid, "true" if checked else "false")
+                    for pid, checked in current.get(FILTER_CHECKBOX, {}).items()
+                ],
+            )
+        ] = _select(checkbox_choices, multiple=True)
+    date_props = [p for p in props if p.type == "date"]
+    if date_props:
+        date_part = current.get(FILTER_DATE) or {}
+        fields[vol.Optional(CONF_FILTER_DATE_PROPERTY, default=date_part.get("property") or NONE_VALUE)] = (
+            _select(
+                [SelectOptionDict(value=NONE_VALUE, label="—")]
+                + [SelectOptionDict(value=p.id, label=p.name) for p in date_props]
+            )
+        )
+        fields[vol.Optional(CONF_FILTER_DATE_MODE, default=date_part.get("mode") or DATE_NEXT_DAYS)] = (
+            SelectSelector(
+                SelectSelectorConfig(
+                    options=list(DATE_MODES), mode=SelectSelectorMode.DROPDOWN, translation_key="date_mode"
+                )
+            )
+        )
+        fields[vol.Optional(CONF_FILTER_DATE_DAYS, default=date_part.get("days", DEFAULT_DATE_DAYS))] = (
+            NumberSelector(NumberSelectorConfig(min=0, max=365, step=1, mode=NumberSelectorMode.BOX))
+        )
+    return fields
+
+
+def filter_data(user_input: Mapping[str, Any] | None) -> dict[str, Any]:
+    """Turn the filter section's input into the stored filter (see filters.py)."""
+    user_input = user_input or {}
+    raw: dict[str, Any] = {FILTER_OPTIONS: {}, FILTER_PEOPLE: {}, FILTER_CHECKBOX: {}}
+    for value in user_input.get(CONF_FILTER_OPTIONS) or []:
+        pid, oid = _decode(value)
+        raw[FILTER_OPTIONS].setdefault(pid, []).append(oid)
+    for value in user_input.get(CONF_FILTER_PEOPLE) or []:
+        pid, user_id = _decode(value)
+        raw[FILTER_PEOPLE].setdefault(pid, []).append(user_id)
+    for value in user_input.get(CONF_FILTER_CHECKBOX) or []:
+        pid, state = _decode(value)
+        # Both "checked" and "not checked" picked for one property: no filter on it.
+        if pid in raw[FILTER_CHECKBOX] and raw[FILTER_CHECKBOX][pid] != (state == "true"):
+            raw[FILTER_CHECKBOX][pid] = None
+        else:
+            raw[FILTER_CHECKBOX][pid] = state == "true"
+    date_prop = _opt(user_input.get(CONF_FILTER_DATE_PROPERTY))
+    if date_prop:
+        raw[FILTER_DATE] = {
+            "property": date_prop,
+            "mode": user_input.get(CONF_FILTER_DATE_MODE) or DATE_NEXT_DAYS,
+            "days": int(user_input.get(CONF_FILTER_DATE_DAYS, DEFAULT_DATE_DAYS)),
+        }
+    return normalize_filter(raw)
 
 
 def database_data(
@@ -357,6 +503,8 @@ def database_data(
         CONF_ASSIGNEE_PROPERTY: _opt(todo.get(CONF_ASSIGNEE_PROPERTY)),
         CONF_COMPLETED_DAYS: int(todo.get(CONF_COMPLETED_DAYS, DEFAULT_COMPLETED_DAYS)),
         CONF_SCAN_INTERVAL: int(user_input.get(CONF_SCAN_INTERVAL, DEFAULT_DATABASE_SCAN_INTERVAL)),
+        CONF_CALENDAR_PROPERTY: _opt(user_input.get(CONF_CALENDAR_PROPERTY)),
+        CONF_FILTER: filter_data(user_input.get(SECTION_FILTER)),
     }
     title = str(user_input.get(CONF_NAME) or "").strip() or context.title
     if not errors:
@@ -416,8 +564,18 @@ def page_defaults(context: PageContext, existing: Mapping[str, Any] | None) -> d
     }
 
 
+def editable_keys(context: PageContext) -> set[str]:
+    """Properties of a page that can be edited from HA."""
+    return {
+        k
+        for k, d in context.described.items()
+        if not k.startswith(META_PREFIX) and d["type"] in WRITABLE_TYPES
+    }
+
+
 def page_schema(context: PageContext, defaults: Mapping[str, Any]) -> vol.Schema:
     """Settings form for one page."""
+    editable = editable_keys(context)
     choices = [
         SelectOptionDict(
             value=key,
@@ -435,6 +593,13 @@ def page_schema(context: PageContext, defaults: Mapping[str, Any]) -> vol.Schema
                 CONF_PROPERTIES,
                 default=[k for k in defaults.get(CONF_PROPERTIES) or [] if k in context.described],
             ): _select(choices, multiple=True),
+            vol.Optional(
+                CONF_EDITABLE,
+                default=[k for k in defaults.get(CONF_EDITABLE) or [] if k in editable],
+            ): _select(
+                [c for c in choices if c["value"] in editable],
+                multiple=True,
+            ),
             vol.Required(
                 CONF_SCAN_INTERVAL, default=defaults.get(CONF_SCAN_INTERVAL, DEFAULT_PAGE_SCAN_INTERVAL)
             ): _seconds(30, 86400, 30),
@@ -445,11 +610,14 @@ def page_schema(context: PageContext, defaults: Mapping[str, Any]) -> vol.Schema
 def page_data(context: PageContext, user_input: Mapping[str, Any]) -> tuple[str, dict[str, Any]]:
     """Turn form input into (title, subentry data)."""
     selected = [k for k in user_input.get(CONF_PROPERTIES) or [] if k in context.described]
+    allowed = editable_keys(context)
+    editable = [k for k in user_input.get(CONF_EDITABLE) or [] if k in allowed]
     data = {
         CONF_PAGE_ID: context.page["id"],
         CONF_SHOW_MARKDOWN: bool(user_input.get(CONF_SHOW_MARKDOWN, True)),
         CONF_PROPERTIES: selected,
-        CONF_PROPERTY_META: {k: context.described[k] for k in selected},
+        CONF_EDITABLE: editable,
+        CONF_PROPERTY_META: {k: context.described[k] for k in [*selected, *editable]},
         CONF_SCAN_INTERVAL: int(user_input.get(CONF_SCAN_INTERVAL, DEFAULT_PAGE_SCAN_INTERVAL)),
     }
     title = str(user_input.get(CONF_NAME) or "").strip() or context.title
@@ -483,7 +651,8 @@ class NotionConfigFlow(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, domai
     DOMAIN = DOMAIN
     VERSION = 1
     # 1.2 (0.2.3): debug mode turned off once for entries created while it was on by default.
-    MINOR_VERSION = 2
+    # 1.3 (0.3.0): database subentry unique ids include a hash of view and filter.
+    MINOR_VERSION = 3
 
     def __init__(self) -> None:
         """Initialize the flow."""
@@ -697,7 +866,7 @@ class NotionConfigFlow(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, domai
                         data=data,
                         subentry_type=SUBENTRY_DATABASE,
                         title=title,
-                        unique_id=data[CONF_DATA_SOURCE_ID],
+                        unique_id=subentry_unique_id(data),
                     )
                 )
                 self._pending_sources.pop(0)
@@ -807,9 +976,11 @@ class DatabaseSubentryFlow(_NotionSubentryFlow):
             sources = await search_data_sources(client)
         except NotionError:
             return self.async_abort(reason="cannot_connect")
+        # 0.3.0: a database can be added again, with another filter or view.
         configured = self._configured(CONF_DATA_SOURCE_ID)
         options = [
-            SelectOptionDict(value=s["id"], label=_label(s)) for s in sources if s["id"] not in configured
+            SelectOptionDict(value=s["id"], label=f"{_label(s)} ✓" if s["id"] in configured else _label(s))
+            for s in sources
         ]
         if not options:
             return self.async_abort(reason="no_databases")
@@ -840,12 +1011,26 @@ class DatabaseSubentryFlow(_NotionSubentryFlow):
         errors: dict[str, str] = {}
         if user_input is not None:
             title, data, errors = database_data(self._context, user_input)
+            unique_id = subentry_unique_id(data)
+            current = (
+                self._get_reconfigure_subentry().subentry_id if self.source == SOURCE_RECONFIGURE else None
+            )
+            if not errors and any(
+                s.unique_id == unique_id and s.subentry_id != current
+                for s in self._get_entry().subentries.values()
+                if s.subentry_type == SUBENTRY_DATABASE
+            ):
+                errors["base"] = "duplicate_filter"
             if not errors:
                 if self.source == SOURCE_RECONFIGURE:
                     return self.async_update_and_abort(
-                        self._get_entry(), self._get_reconfigure_subentry(), title=title, data=data
+                        self._get_entry(),
+                        self._get_reconfigure_subentry(),
+                        title=title,
+                        data=data,
+                        unique_id=unique_id,
                     )
-                return self.async_create_entry(title=title, data=data, unique_id=data[CONF_DATA_SOURCE_ID])
+                return self.async_create_entry(title=title, data=data, unique_id=unique_id)
             defaults = {**defaults, **data, CONF_NAME: title}
         return self.async_show_form(
             step_id="settings",

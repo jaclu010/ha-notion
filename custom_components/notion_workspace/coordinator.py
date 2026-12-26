@@ -2,44 +2,55 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import time
 from dataclasses import dataclass, field, replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigSubentry
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
 from .api import NotionAuthError, NotionClient, NotionError, NotionNotFound, object_title, truncate
+from .changes import RowEvent, RowSnapshot, diff, snapshots
 from .const import (
+    CALENDAR_CACHE_SECONDS,
+    CALENDAR_RANGE_LOOKBACK_DAYS,
+    CONF_ASSIGNEE_PROPERTY,
+    CONF_CALENDAR_PROPERTY,
     CONF_COLUMNS,
     CONF_DATA_SOURCE_ID,
+    CONF_DONE_PROPERTY,
+    CONF_FILTER,
     CONF_PAGE_ID,
     CONF_PROPERTIES,
     CONF_SCAN_INTERVAL,
     CONF_SHOW_CONTENT,
     CONF_SHOW_MARKDOWN,
+    CONF_TODO_ENABLED,
     CONF_VIEW_ID,
     CONTENT_MAX_CHARS,
     CONTENT_MAX_ROWS,
     DEFAULT_DATABASE_SCAN_INTERVAL,
     DEFAULT_PAGE_SCAN_INTERVAL,
     DOMAIN,
+    EVENT_ITEM,
     MARKDOWN_EDIT_GRACE_SECONDS,
     MARKDOWN_FILE_REFRESH_SECONDS,
     SCHEMA_REFRESH_SECONDS,
 )
+from .filters import combine_filters, filter_conditions, row_matches
 from .mapping import (
     SchemaProperty,
     build_filter,
+    calendar_span,
     default_sorts,
     drop_old_completed,
     filter_property_ids,
+    schema_by_id,
     schema_properties,
 )
 from .markdown import MarkdownResult, convert_markdown
@@ -63,6 +74,17 @@ async def resolve_user_names(client: NotionClient, ids: set[str]) -> dict[str, s
         if user and user.get("name"):
             names[user_id] = user["name"]
     return names
+
+
+def _as_datetimes(start: date | datetime, end: date | datetime, tz: Any) -> tuple[datetime, datetime]:
+    """Calendar span bounds as aware datetimes (all-day dates at local midnight)."""
+
+    def conv(value: date | datetime) -> datetime:
+        if isinstance(value, datetime):
+            return value
+        return datetime(value.year, value.month, value.day, tzinfo=tz)
+
+    return conv(start), conv(end)
 
 
 class _NotionCoordinator[T](DataUpdateCoordinator[T]):
@@ -151,6 +173,8 @@ class DatabaseData:
     user_names: dict[str, str] = field(default_factory=dict)
     # Page content per row id (markdown), only with "show content" on.
     contents: dict[str, str] = field(default_factory=dict)
+    # Changes since the previous refresh (empty on the first one and for optimistic writes).
+    events: tuple[RowEvent, ...] = ()
 
     @property
     def props(self) -> list[SchemaProperty]:
@@ -177,9 +201,15 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
         self._data_source_at = 0.0
         self._view: dict[str, Any] | None = None
         self._view_at = 0.0
-        self._previous: dict[str, dict[str, str]] = {}
+        self._previous: dict[str, RowSnapshot] | None = None
         self._recent_writes: dict[str, tuple[dict[str, Any], float]] = {}
         self._contents: dict[str, _RowContent] = {}
+        self._calendar_cache: dict[tuple[str, str], tuple[float, list[dict[str, Any]], dict[str, str]]] = {}
+        self._events_fired_for: DatabaseData | None = None
+        # How the last query was filtered (for diagnostics).
+        self.filter_mode = "none"
+        self.events_fired = 0
+        self.async_add_listener(self._fire_events)
 
     async def _fetch(self) -> DatabaseData:
         monotonic = time.monotonic()
@@ -206,11 +236,22 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
                     truncate(self._view.get("filter")),
                     truncate(self._view.get("sorts")),
                 )
-            filter_ = self._view.get("filter")
+            base = self._view.get("filter")
             sorts = self._view.get("sorts") or default_sorts(self.config)
         else:
-            filter_ = build_filter(self.config, props, now)
+            base = build_filter(self.config, props, now)
             sorts = default_sorts(self.config)
+
+        conditions = self._filter_conditions(props)
+        filter_ = combine_filters(base, conditions)
+        if filter_ is False and not view_id:
+            filter_ = combine_filters(build_filter(self.config, props, now, flat=True), conditions)
+        client_side = filter_ is False
+        if client_side:
+            # Too deeply nested for Notion (a view's own filter plus ours): filter here instead.
+            _LOGGER.debug("%s: subentry filter applied after the query (too nested)", self.subentry.title)
+            filter_ = base
+        self.filter_mode = "client" if client_side else ("server" if conditions else "none")
 
         rows = await self.client.query_data_source(
             self.data_source_id,
@@ -218,6 +259,8 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
             sorts=sorts,
             filter_properties=filter_property_ids(self.config),
         )
+        if client_side:
+            rows = [row for row in rows if self._row_matches(row, props)]
         rows = self._merge_recent_writes(rows)
         visible = drop_old_completed(rows, self.config, now)
         _LOGGER.debug(
@@ -229,6 +272,8 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
         )
 
         columns = set(self.config.get(CONF_COLUMNS) or [])
+        if self.config.get(CONF_ASSIGNEE_PROPERTY):
+            columns.add(self.config[CONF_ASSIGNEE_PROPERTY])
         missing: set[str] = set()
         for row in visible:
             missing |= user_ids(row, columns)
@@ -236,8 +281,24 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
 
         contents = await self._fetch_contents(visible) if self.config.get(CONF_SHOW_CONTENT) else {}
 
-        self._log_diff(visible)
-        return DatabaseData(self._data_source, visible, user_names, contents)
+        events = self._diff(visible, user_names, props)
+        return DatabaseData(self._data_source, visible, user_names, contents, events)
+
+    def _today(self) -> date:
+        return dt_util.now().date()
+
+    def _filter_conditions(self, props: list[SchemaProperty]) -> list[dict[str, Any]]:
+        return filter_conditions(self.config.get(CONF_FILTER), props, today=self._today(), me_id=self.me_id)
+
+    def _row_matches(self, row: dict[str, Any], props: list[SchemaProperty]) -> bool:
+        return row_matches(
+            row,
+            self.config.get(CONF_FILTER),
+            props,
+            today=self._today(),
+            me_id=self.me_id,
+            tz=dt_util.get_default_time_zone(),
+        )
 
     async def _fetch_contents(self, rows: list[dict[str, Any]]) -> dict[str, str]:
         """Page content per visible row, fetched only for new or changed rows.
@@ -314,41 +375,124 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
                 rows[by_id[page_id]] = page
         return rows
 
-    def _log_diff(self, rows: list[dict[str, Any]]) -> None:
-        """Log added, removed and changed rows (debug only)."""
-        if not _LOGGER.isEnabledFor(logging.DEBUG):
+    def _diff(
+        self, rows: list[dict[str, Any]], user_names: dict[str, str], props: list[SchemaProperty]
+    ) -> tuple[RowEvent, ...]:
+        """Changes since the previous refresh; the first refresh only takes the baseline."""
+        current = snapshots(rows, self.config, tz=dt_util.get_default_time_zone(), user_names=user_names)
+        previous, self._previous = self._previous, current
+        if previous is None:
+            _LOGGER.debug("%s: change baseline taken (%s rows)", self.subentry.title, len(current))
+            return ()
+        done = schema_by_id(props).get(self.config.get(CONF_DONE_PROPERTY) or "")
+        events = diff(
+            previous,
+            current,
+            todo=bool(self.config.get(CONF_TODO_ENABLED)),
+            done_property_name=done.name if done else None,
+        )
+        if events:
+            _LOGGER.debug(
+                "%s: changes %s",
+                self.subentry.title,
+                truncate([(e.type, e.title or e.count, list(e.changed)) for e in events]),
+            )
+        return tuple(events)
+
+    @callback
+    def _fire_events(self) -> None:
+        """Fire the bus events of a refresh once, after its data is in place."""
+        data = self.data
+        if data is None or data is self._events_fired_for or not data.events:
             return
-        current = {
-            row["id"]: {
-                name: json.dumps(prop.get(prop.get("type", "")), sort_keys=True, ensure_ascii=False)
-                for name, prop in (row.get("properties") or {}).items()
-            }
-            for row in rows
-        }
-        if self._previous:
-            added = [object_title(r) for r in rows if r["id"] not in self._previous]
-            removed = [row_id for row_id in self._previous if row_id not in current]
-            changed = {}
-            for row_id, props in current.items():
-                before = self._previous.get(row_id)
-                if before is None:
-                    continue
-                # Write responses carry all properties, queries only the selected ones.
-                diff = [name for name, value in props.items() if name in before and before[name] != value]
-                if diff:
-                    changed[row_id] = diff
-            if added or removed or changed:
-                _LOGGER.debug(
-                    "%s: diff added=%s removed=%s changed=%s",
-                    self.subentry.title,
-                    added,
-                    removed,
-                    truncate(changed),
-                )
-        self._previous = current
+        self._events_fired_for = data
+        for event in data.events:
+            self.events_fired += 1
+            self.hass.bus.async_fire(
+                EVENT_ITEM,
+                {
+                    **event.as_dict(),
+                    "config_entry_id": self.config_entry.entry_id,
+                    "subentry_id": self.subentry.subentry_id,
+                    "subentry_title": self.subentry.title,
+                },
+            )
+
+    async def async_calendar_rows(
+        self, start: datetime, end: datetime
+    ) -> tuple[list[dict[str, Any]], dict[str, str]]:
+        """Rows whose calendar date overlaps [start, end), queried for that window (cached briefly).
+
+        Not limited to the rows of the todo list: completed rows are included, the subentry
+        filter (and view) apply. A query returns at most MAX_QUERY_ROWS rows.
+        """
+        prop_id = self.config.get(CONF_CALENDAR_PROPERTY)
+        if not prop_id or self._data_source is None:
+            return [], {}
+        key = (start.isoformat(), end.isoformat())
+        monotonic = time.monotonic()
+        cached = self._calendar_cache.get(key)
+        if cached and monotonic - cached[0] < CALENDAR_CACHE_SECONDS:
+            return cached[1], cached[2]
+
+        props = schema_properties(self._data_source)
+        tz = dt_util.get_default_time_zone()
+        first = (start.astimezone(tz).date() - timedelta(days=CALENDAR_RANGE_LOOKBACK_DAYS)).isoformat()
+        last = end.astimezone(tz).date().isoformat()
+        window = [
+            {"property": prop_id, "date": {"on_or_after": first}},
+            {"property": prop_id, "date": {"on_or_before": last}},
+        ]
+        view_filter = self._view.get("filter") if self.config.get(CONF_VIEW_ID) and self._view else None
+        conditions = self._filter_conditions(props)
+        filter_ = combine_filters(view_filter, [*conditions, *window])
+        client_side = filter_ is False
+        if client_side:
+            filter_ = combine_filters(None, window)
+        rows = await self.client.query_data_source(
+            self.data_source_id,
+            filter_=filter_,
+            sorts=[{"property": prop_id, "direction": "ascending"}],
+            filter_properties=filter_property_ids(self.config),
+        )
+        if client_side:
+            rows = [row for row in rows if self._row_matches(row, props)]
+        kept = []
+        for row in rows:
+            span = calendar_span(row, prop_id, tz=tz)
+            if span is None:
+                continue
+            span_start, span_end = _as_datetimes(span.start, span.end, tz)
+            if span_start < end and span_end > start:
+                kept.append(row)
+        columns = set(self.config.get(CONF_COLUMNS) or [])
+        missing: set[str] = set()
+        for row in kept:
+            missing |= user_ids(row, columns)
+        user_names = await resolve_user_names(self.client, missing)
+        if len(self._calendar_cache) > 8:
+            self._calendar_cache.clear()
+        self._calendar_cache[key] = (monotonic, kept, user_names)
+        _LOGGER.debug(
+            "%s: calendar %s – %s: %s rows (%s queried)",
+            self.subentry.title,
+            key[0],
+            key[1],
+            len(kept),
+            len(rows),
+        )
+        return kept, user_names
 
     def apply_written_page(self, page: dict[str, Any]) -> None:
-        """Use a create/update response right away (optimistic update)."""
+        """Use a create/update response right away (optimistic update).
+
+        A row this list does not show yet is only added when it passes the subentry filter
+        (one database can have several subentries with different filters).
+        """
+        self._calendar_cache.clear()
+        present = self.row(page["id"]) is not None
+        if not present and self.data is not None and not self._row_matches(page, self.data.props):
+            return
         self._recent_writes[page["id"]] = (page, time.monotonic())
         if self.data is None:
             return
@@ -359,7 +503,7 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
                 break
         else:
             rows.append(page)
-        self.async_set_updated_data(replace(self.data, rows=rows))
+        self.async_set_updated_data(replace(self.data, rows=rows, events=()))
 
     def row(self, page_id: str) -> dict[str, Any] | None:
         """Return a row by id."""
@@ -472,3 +616,9 @@ class NotionPageCoordinator(_NotionCoordinator[PageData]):
         if self._markdown.has_expiring_files and age > MARKDOWN_FILE_REFRESH_SECONDS:
             return "file links about to expire"
         return None
+
+    def apply_written_page(self, page: dict[str, Any]) -> None:
+        """Use an update response right away; the markdown is kept (writes change properties only)."""
+        if self.data is None or page.get("id") != self.page_id:
+            return
+        self.async_set_updated_data(replace(self.data, page=page))

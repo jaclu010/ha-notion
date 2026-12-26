@@ -170,15 +170,18 @@ def diff(
             continue
         if before.edited == snap.edited and before.completed == snap.completed:
             continue
-        if todo and before.completed != snap.completed:
+        completion = todo and before.completed != snap.completed
+        if completion:
             events.append(
                 _event(EVENT_ITEM_COMPLETED if snap.completed else EVENT_ITEM_REOPENED, row_id, snap)
             )
-        # Query rows carry only the selected properties, write responses all of them.
+        # Query rows carry only the selected properties, write responses all of them. The done
+        # property is left out when its change is already reported as completed/reopened.
+        skip = done_property_name if completion else None
         changed = tuple(
             name
             for name, value in snap.values.items()
-            if name in before.values and before.values[name] != value and name != done_property_name
+            if name in before.values and before.values[name] != value and name != skip
         )
         if changed:
             old_ids = {uid for uid, _ in before.assignees}

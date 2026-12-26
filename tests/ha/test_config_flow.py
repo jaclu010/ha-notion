@@ -38,6 +38,7 @@ from tests.fixtures import (
     PAGE_ID,
     ROW_ID_1,
     USER_ID,
+    USERS,
     VIEW,
     VIEW_ID,
     clone,
@@ -65,6 +66,7 @@ def mock_search(aioclient_mock: AiohttpClientMocker) -> None:
         return AiohttpClientMockResponse(method, url, json={"results": results, "has_more": False})
 
     aioclient_mock.post(f"{NOTION_API_BASE}/search", side_effect=search)
+    aioclient_mock.get(f"{NOTION_API_BASE}/users?page_size=100", json=USERS)
     aioclient_mock.get(
         f"{NOTION_API_BASE}/views?database_id={DATABASE_ID}&page_size=100",
         json={"results": [{"object": "view", "id": VIEW_ID}], "has_more": False},
@@ -244,9 +246,10 @@ async def test_add_database_subentry(hass: HomeAssistant, aioclient_mock: Aiohtt
         (entry.entry_id, SUBENTRY_DATABASE), context={"source": SOURCE_USER}
     )
     assert result["step_id"] == "user"
-    # Already added databases are not offered again.
+    # v0.3.0: already added databases are offered again (marked), for another filter.
     options = result["data_schema"].schema["data_source_id"].config["options"]
-    assert [o["value"] for o in options] == [SECOND_DS]
+    assert [o["value"] for o in options] == [DATA_SOURCE_ID, SECOND_DS]
+    assert options[0]["label"].endswith("✓")
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"], {"data_source_id": SECOND_DS}
     )

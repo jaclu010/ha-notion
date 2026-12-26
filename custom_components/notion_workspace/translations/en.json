@@ -69,13 +69,15 @@
           "view_id": "Notion view",
           "columns": "Extra columns",
           "show_content": "Show page content",
-          "scan_interval": "Update interval"
+          "scan_interval": "Update interval",
+          "calendar_property": "Calendar"
         },
         "data_description": {
           "view_id": "Use the filter and sort order of a view (for example \"My tasks\"). Leave empty for all rows.",
           "columns": "Shown under each todo item and in the table sensor.",
           "show_content": "Fetches each row's page content as markdown (one request per row when it changes, first 50 rows) into the table sensor's rows, for dashboards. Not shown in the todo list. Read-only.",
-          "scan_interval": "How often Notion is polled."
+          "scan_interval": "How often Notion is polled.",
+          "calendar_property": "Date property shown as a calendar entity (one event per row). Read-only. Leave empty for no calendar."
         },
         "sections": {
           "todo": {
@@ -101,6 +103,24 @@
               "assignee_property": "Optional people property set to you on new items, so they show up in views filtered on you.",
               "completed_days": "Done items edited longer ago than this are hidden. 0 hides them right away."
             }
+          },
+          "filter": {
+            "name": "Filter",
+            "description": "Only rows matching all of these are shown (sent to Notion with the query). Add the same database again with another filter for, say, one list per person.",
+            "data": {
+              "filter_options": "Status or select is",
+              "filter_people": "People contains",
+              "filter_checkbox": "Checkbox is",
+              "filter_date_property": "Date property",
+              "filter_date_mode": "Date condition",
+              "filter_date_days": "Days ahead"
+            },
+            "data_description": {
+              "filter_options": "Rows with one of these options. Options of the same property are combined with OR.",
+              "filter_people": "Rows assigned to one of these people. \"me\" is the user the token belongs to.",
+              "filter_checkbox": "Rows where the checkbox is checked (☑) or not (☐).",
+              "filter_date_days": "For \"within the next days\": 0 means today only."
+            }
           }
         }
       },
@@ -111,12 +131,14 @@
           "name": "Name",
           "show_markdown": "Show content as markdown",
           "properties": "Properties as entities",
-          "scan_interval": "Update interval"
+          "scan_interval": "Update interval",
+          "editable_properties": "Editable properties"
         },
         "data_description": {
           "show_markdown": "Adds a sensor with the page content in the markdown attribute.",
           "properties": "Each selected property becomes a sensor (checkboxes become binary sensors).",
-          "scan_interval": "How often the page is checked for changes. Content is only downloaded when it changed."
+          "scan_interval": "How often the page is checked for changes. Content is only downloaded when it changed.",
+          "editable_properties": "These properties become entities you can change from Home Assistant (select, number, switch, date, date and time, text) instead of read-only sensors. Writes go to Notion right away."
         }
       }
     },
@@ -169,13 +191,15 @@
             "view_id": "Notion view",
             "columns": "Extra columns",
             "show_content": "Show page content",
-            "scan_interval": "Update interval"
+            "scan_interval": "Update interval",
+            "calendar_property": "Calendar"
           },
           "data_description": {
             "view_id": "Use the filter and sort order of a view (for example \"My tasks\"). Leave empty for all rows.",
             "columns": "Shown under each todo item and in the table sensor.",
             "show_content": "Fetches each row's page content as markdown (one request per row when it changes, first 50 rows) into the table sensor's rows, for dashboards. Not shown in the todo list. Read-only.",
-            "scan_interval": "How often Notion is polled."
+            "scan_interval": "How often Notion is polled.",
+            "calendar_property": "Date property shown as a calendar entity (one event per row). Read-only. Leave empty for no calendar."
           },
           "sections": {
             "todo": {
@@ -201,18 +225,37 @@
                 "assignee_property": "Optional people property set to you on new items, so they show up in views filtered on you.",
                 "completed_days": "Done items edited longer ago than this are hidden. 0 hides them right away."
               }
+            },
+            "filter": {
+              "name": "Filter",
+              "description": "Only rows matching all of these are shown (sent to Notion with the query). Add the same database again with another filter for, say, one list per person.",
+              "data": {
+                "filter_options": "Status or select is",
+                "filter_people": "People contains",
+                "filter_checkbox": "Checkbox is",
+                "filter_date_property": "Date property",
+                "filter_date_mode": "Date condition",
+                "filter_date_days": "Days ahead"
+              },
+              "data_description": {
+                "filter_options": "Rows with one of these options. Options of the same property are combined with OR.",
+                "filter_people": "Rows assigned to one of these people. \"me\" is the user the token belongs to.",
+                "filter_checkbox": "Rows where the checkbox is checked (☑) or not (☐).",
+                "filter_date_days": "For \"within the next days\": 0 means today only."
+              }
             }
           }
         }
       },
       "error": {
         "done_property_required": "Pick a done property, or turn off the todo list.",
-        "done_values_required": "Pick at least one value that means done."
+        "done_values_required": "Pick at least one value that means done.",
+        "duplicate_filter": "This database is already added with the same view and filter. Change the filter or the view."
       },
       "abort": {
         "entry_not_loaded": "The Notion integration is not loaded. Fix the main entry first.",
         "cannot_connect": "Could not reach Notion.",
-        "no_databases": "No more databases found. All visible databases are already added.",
+        "no_databases": "No databases found. Share a database with the integration in Notion first.",
         "reconfigure_successful": "Settings saved."
       }
     },
@@ -241,12 +284,14 @@
             "name": "Name",
             "show_markdown": "Show content as markdown",
             "properties": "Properties as entities",
-            "scan_interval": "Update interval"
+            "scan_interval": "Update interval",
+            "editable_properties": "Editable properties"
           },
           "data_description": {
             "show_markdown": "Adds a sensor with the page content in the markdown attribute.",
             "properties": "Each selected property becomes a sensor (checkboxes become binary sensors).",
-            "scan_interval": "How often the page is checked for changes. Content is only downloaded when it changed."
+            "scan_interval": "How often the page is checked for changes. Content is only downloaded when it changed.",
+            "editable_properties": "These properties become entities you can change from Home Assistant (select, number, switch, date, date and time, text) instead of read-only sensors. Writes go to Notion right away."
           }
         }
       },
@@ -277,6 +322,28 @@
       "last_edited_by": {
         "name": "Last edited by"
       }
+    },
+    "event": {
+      "changes": {
+        "name": "Changes",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "item_added": "Item added",
+              "item_removed": "Item removed",
+              "item_completed": "Item completed",
+              "item_reopened": "Item reopened",
+              "item_changed": "Item changed",
+              "bulk_change": "Many changes"
+            }
+          }
+        }
+      }
+    },
+    "calendar": {
+      "calendar": {
+        "name": "Calendar"
+      }
     }
   },
   "exceptions": {
@@ -288,6 +355,138 @@
     },
     "write_failed": {
       "message": "Notion rejected the change: {error}"
+    },
+    "integration_not_loaded": {
+      "message": "No Notion Workspace entry is loaded."
+    },
+    "not_notion_entity": {
+      "message": "{entity_id} is not an entity of a Notion database or page."
+    },
+    "not_configured": {
+      "message": "{item} is not a configured page and not a row of a configured database."
+    },
+    "not_loaded_subentry": {
+      "message": "{name} is not loaded yet."
+    },
+    "item_required": {
+      "message": "Give the row (item) to change: a Notion page id, a todo item uid or a Notion link."
+    },
+    "invalid_item": {
+      "message": "{item} is not a Notion page id or link."
+    },
+    "item_not_in_subentry": {
+      "message": "{item} is not the page of {name}."
+    },
+    "no_property": {
+      "message": "Give a property and a value, or properties."
+    },
+    "unknown_property": {
+      "message": "There is no property named {property}."
+    },
+    "duplicate_property": {
+      "message": "{property} is given more than once."
+    },
+    "unsupported_type": {
+      "message": "{property} is a {type} property, which cannot be changed from Home Assistant."
+    },
+    "unknown_option": {
+      "message": "{value} is not an option of {property}. Options: {options}."
+    },
+    "invalid_value": {
+      "message": "{value} is not a valid value for {property} (expected {expected})."
+    },
+    "unknown_user": {
+      "message": "No user named {value} was found for {property}. Use the user's name as shown in Notion, their user id, or \"me\"."
+    },
+    "ambiguous_user": {
+      "message": "More than one user is named {value}; use the user id for {property}."
+    },
+    "not_a_database": {
+      "message": "{name} is a page, not a database."
+    },
+    "database_required": {
+      "message": "Give the database: a todo list or another entity of it, or the database's id."
+    },
+    "database_not_found": {
+      "message": "No configured database matches {database}."
+    },
+    "calendar_failed": {
+      "message": "Could not read the calendar from Notion: {error}"
+    }
+  },
+  "selector": {
+    "date_mode": {
+      "options": {
+        "next_days": "Within the next days",
+        "overdue": "Overdue (before today)",
+        "no_date": "Has no date"
+      }
+    }
+  },
+  "services": {
+    "set_property": {
+      "name": "Set property",
+      "description": "Changes one or more properties of a database row or a page in Notion.",
+      "fields": {
+        "item": {
+          "name": "Row or page",
+          "description": "Notion page id, todo item uid or Notion link. Not needed when the entity belongs to a page."
+        },
+        "entity_id": {
+          "name": "Entity",
+          "description": "An entity of the page, or the todo list the row belongs to."
+        },
+        "property": {
+          "name": "Property",
+          "description": "Property name or id."
+        },
+        "value": {
+          "name": "Value",
+          "description": "New value. Dates: YYYY-MM-DD, an ISO datetime, {start, end} or empty to clear. Multi-select and people: a list or comma separated. People: name, user id or \"me\"."
+        },
+        "properties": {
+          "name": "Properties",
+          "description": "Several properties at once: name → value. Written in one request."
+        },
+        "create_options": {
+          "name": "Create new options",
+          "description": "Allow select and multi-select values that are not options yet (Notion adds them). Status options are never created."
+        }
+      }
+    },
+    "create_item": {
+      "name": "Create item",
+      "description": "Creates a row in a Notion database, with properties, page content and an icon. Returns the new row's id and url.",
+      "fields": {
+        "entity_id": {
+          "name": "Database entity",
+          "description": "The todo list (or another entity) of the database."
+        },
+        "database": {
+          "name": "Database",
+          "description": "Instead of an entity: the database subentry's name or id, or the data source id."
+        },
+        "title": {
+          "name": "Title",
+          "description": "Title of the new row."
+        },
+        "properties": {
+          "name": "Properties",
+          "description": "Property name → value, as for set property."
+        },
+        "content": {
+          "name": "Content",
+          "description": "Page content as simple markdown (headings, lists, to-dos, quotes, paragraphs)."
+        },
+        "icon": {
+          "name": "Icon",
+          "description": "An emoji."
+        },
+        "create_options": {
+          "name": "Create new options",
+          "description": "Allow select and multi-select values that are not options yet (Notion adds them)."
+        }
+      }
     }
   }
 }
