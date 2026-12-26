@@ -90,6 +90,20 @@ async def _token_getter(hass: HomeAssistant, entry: ConfigEntry):
     return static_token
 
 
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Migrate an entry to the current config version."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        # Debug mode was on by default up to 0.2.2 and stored as on at setup;
+        # turn it off once so existing entries follow the new default.
+        hass.config_entries.async_update_entry(
+            entry, options={**entry.options, CONF_DEBUG: False}, minor_version=2
+        )
+        _LOGGER.info("Debug mode turned off (now off by default); turn it on again under Configure")
+    return True
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: NotionConfigEntry) -> bool:
     """Set up Notion Workspace from a config entry."""
     _apply_debug(hass, entry)

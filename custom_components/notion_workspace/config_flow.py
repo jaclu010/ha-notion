@@ -482,6 +482,8 @@ class NotionConfigFlow(config_entry_oauth2_flow.AbstractOAuth2FlowHandler, domai
 
     DOMAIN = DOMAIN
     VERSION = 1
+    # 1.2 (0.2.3): debug mode turned off once for entries created while it was on by default.
+    MINOR_VERSION = 2
 
     def __init__(self) -> None:
         """Initialize the flow."""

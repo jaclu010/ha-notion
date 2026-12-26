@@ -159,7 +159,7 @@ async def test_token_flow_creates_entry_with_subentries(
         CONF_USER_ID: USER_ID,
         "workspace_name": None,
     }
-    assert entry.options == {CONF_DEBUG: True}
+    assert entry.options == {CONF_DEBUG: False}
     subentries = sorted(entry.subentries.values(), key=lambda s: s.title)
     assert [(s.subentry_type, s.title) for s in subentries] == [
         (SUBENTRY_PAGE, "Byt lampa"),

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- Debug mode is now **off by default**. Existing setups are switched off once on upgrade (it was stored as on when they were created); turn it on again under *Configure* if you want the extra logging.
+
 ## 0.2.2
 
 - "Show page content" no longer adds the content to the todo items' descriptions. The todo list shows only the description and extra columns, as before 0.2.0. The content stays in the table sensor's rows (`content`) for dashboards.

@@ -174,11 +174,37 @@ async def test_debug_mode_sets_log_level(hass: HomeAssistant, aioclient_mock: Ai
     logger.setLevel(logging.NOTSET)
     mock_notion(aioclient_mock)
     entry = await _setup(hass, aioclient_mock)
+    assert logger.level == logging.NOTSET  # off by default
+
+    hass.config_entries.async_update_entry(entry, options={CONF_DEBUG: True})
+    await hass.async_block_till_done()
     assert logger.level == logging.DEBUG
 
     hass.config_entries.async_update_entry(entry, options={CONF_DEBUG: False})
     await hass.async_block_till_done()
     assert logger.level == logging.NOTSET
+
+
+async def test_migration_turns_debug_off(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """Entries from 0.2.2 and earlier stored debug on; 1.2 turns it off once."""
+    logger = logging.getLogger("custom_components.notion_workspace")
+    logger.setLevel(logging.NOTSET)
+    mock_notion(aioclient_mock)
+    entry = await _setup(hass, aioclient_mock, options={CONF_DEBUG: True}, minor_version=1)
+    assert entry.minor_version == 2
+    assert entry.options[CONF_DEBUG] is False
+    assert logger.level == logging.NOTSET
+
+
+async def test_debug_kept_after_migration(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
+    """Turning debug on again after the migration sticks."""
+    logger = logging.getLogger("custom_components.notion_workspace")
+    logger.setLevel(logging.NOTSET)
+    mock_notion(aioclient_mock)
+    entry = await _setup(hass, aioclient_mock, options={CONF_DEBUG: True}, minor_version=2)
+    assert entry.options[CONF_DEBUG] is True
+    assert logger.level == logging.DEBUG
+    await hass.config_entries.async_unload(entry.entry_id)
 
 
 async def test_failing_page_does_not_block_database(

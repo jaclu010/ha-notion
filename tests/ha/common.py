@@ -84,7 +84,7 @@ def mock_entry(database: dict[str, Any] | None = None, **kwargs: Any) -> MockCon
         title="Testarbetsyta",
         unique_id=f"user-{USER_ID}",
         data={CONF_AUTH_TYPE: AUTH_TOKEN, CONF_API_TOKEN: "ntn_test", CONF_USER_ID: USER_ID},
-        options={},
+        options=kwargs.pop("options", {}),
         subentries_data=[
             ConfigSubentryData(
                 data=database_subentry_data(**(database or {})),

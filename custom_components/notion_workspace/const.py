@@ -19,9 +19,9 @@ CONF_API_TOKEN: Final = "api_token"
 CONF_WORKSPACE_NAME: Final = "workspace_name"
 CONF_USER_ID: Final = "user_id"
 
-# Debug mode: on by default for now, flip to False in a later release.
+# Debug mode: off by default since 0.2.3 (it was on in 0.1.0–0.2.2).
 CONF_DEBUG: Final = "debug"
-DEFAULT_DEBUG: Final = True
+DEFAULT_DEBUG: Final = False
 
 # Subentry types
 SUBENTRY_DATABASE: Final = "database"

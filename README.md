@@ -6,7 +6,7 @@ Show Notion in Home Assistant:
 - **Pages** as **markdown** (for the Markdown card) and their **properties as sensors** (created by, dates, status, numbers, checkboxes …).
 - Everything is picked **in the Home Assistant UI**. With a personal access token you never have to share pages with an integration inside Notion.
 
-> Debug mode is **on by default** in this early version and logs every Notion API call, sync differences and writes. Turn it off under *Settings → Devices & services → Notion Workspace → Configure*.
+> For troubleshooting, turn on **debug mode** under *Settings → Devices & services → Notion Workspace → Configure*. It logs every Notion API call, sync differences and writes.
 
 ## Installation
 
