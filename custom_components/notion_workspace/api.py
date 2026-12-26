@@ -22,6 +22,8 @@ TokenGetter = Callable[[], Awaitable[str]]
 
 LOG_TRUNCATE = 2000
 RETRY_STATUSES = {429, 500, 502, 503, 504}
+MAX_CHILDREN = 100
+MAX_USERS = 500
 
 
 class NotionError(Exception):
@@ -99,6 +101,7 @@ class NotionClient:
         self._throttle_lock = asyncio.Lock()
         self._last_request = 0.0
         self._user_cache: dict[str, dict[str, Any] | None] = {}
+        self._users: list[dict[str, Any]] | None = None
         self.history: deque[dict[str, Any]] = deque(maxlen=history_size)
 
     async def _throttle(self) -> None:
@@ -271,6 +274,25 @@ class NotionClient:
                 self._user_cache[user_id] = None
         return self._user_cache[user_id]
 
+    async def list_users(self) -> list[dict[str, Any]]:
+        """All users of the workspace (fetched once and cached); empty when not allowed."""
+        if self._users is None:
+            try:
+                users = await self._paginate("GET", "/users", max_results=MAX_USERS)
+            except NotionAuthError:
+                raise
+            except NotionError as err:
+                _LOGGER.debug("Users not listable: %s", err)
+                users = []
+            self._users = users
+            for user in users:
+                self.remember_user(user)
+        return self._users
+
+    def known_users(self) -> dict[str, str]:
+        """Users seen so far: id -> name."""
+        return {uid: user["name"] for uid, user in self._user_cache.items() if user and user.get("name")}
+
     def remember_user(self, user: dict[str, Any]) -> None:
         """Cache a user object seen in another response."""
         if user.get("id") and user.get("name"):
@@ -340,16 +362,32 @@ class NotionClient:
         """Return a page with its properties."""
         return await self.request("GET", f"/pages/{page_id}")
 
-    async def create_page(self, data_source_id: str, properties: dict[str, Any]) -> dict[str, Any]:
-        """Create a page (row) in a data source."""
-        return await self.request(
-            "POST",
-            "/pages",
-            body={
-                "parent": {"type": "data_source_id", "data_source_id": data_source_id},
-                "properties": properties,
-            },
-        )
+    async def create_page(
+        self,
+        data_source_id: str,
+        properties: dict[str, Any],
+        *,
+        children: list[dict[str, Any]] | None = None,
+        icon: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a page (row) in a data source, optionally with content blocks and an emoji icon."""
+        body: dict[str, Any] = {
+            "parent": {"type": "data_source_id", "data_source_id": data_source_id},
+            "properties": properties,
+        }
+        if icon:
+            body["icon"] = {"type": "emoji", "emoji": icon}
+        if children:
+            # Notion takes at most 100 blocks in one request; the rest are appended.
+            body["children"] = children[:MAX_CHILDREN]
+        page = await self.request("POST", "/pages", body=body)
+        for index in range(MAX_CHILDREN, len(children or []), MAX_CHILDREN):
+            await self.request(
+                "PATCH",
+                f"/blocks/{page['id']}/children",
+                body={"children": (children or [])[index : index + MAX_CHILDREN]},
+            )
+        return page
 
     async def update_page(self, page_id: str, properties: dict[str, Any]) -> dict[str, Any]:
         """Update page properties."""

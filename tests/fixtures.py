@@ -128,6 +128,10 @@ PAGE: dict[str, Any] = {
 }
 
 USER = {"object": "user", "id": USER_ID, "type": "person", "name": "Testa Testsson", "person": {}}
+USER_ID_2 = "55555555-5555-4555-8555-555555555556"
+USER_2 = {"object": "user", "id": USER_ID_2, "type": "person", "name": "Prova Provsson", "person": {}}
+BOT = {"object": "user", "id": "55555555-5555-4555-8555-55555555bbbb", "type": "bot", "name": "Robot", "bot": {}}
+USERS = {"object": "list", "results": [USER, USER_2, BOT], "has_more": False}
 
 VIEW = {
     "object": "view",

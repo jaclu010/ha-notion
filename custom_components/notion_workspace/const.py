@@ -86,3 +86,38 @@ MARKDOWN_FILE_REFRESH_SECONDS: Final = 45 * 60
 MARKDOWN_EDIT_GRACE_SECONDS: Final = 120
 
 MAX_QUERY_ROWS: Final = 500
+
+# 0.3.0
+# Database subentry: filter built in the UI (see filters.py) and calendar date property.
+CONF_FILTER: Final = "filter"
+CONF_CALENDAR_PROPERTY: Final = "calendar_property"
+# Page subentry: properties shown as editable entities instead of read-only sensors.
+CONF_EDITABLE: Final = "editable_properties"
+
+# Events: more changed rows than this in one refresh fire a single bulk_change event.
+EVENT_BULK_THRESHOLD: Final = 20
+EVENT_ITEM: Final = "notion_workspace_item_event"
+EVENT_ITEM_ADDED: Final = "item_added"
+EVENT_ITEM_REMOVED: Final = "item_removed"
+EVENT_ITEM_COMPLETED: Final = "item_completed"
+EVENT_ITEM_REOPENED: Final = "item_reopened"
+EVENT_ITEM_CHANGED: Final = "item_changed"
+EVENT_BULK_CHANGE: Final = "bulk_change"
+EVENT_TYPES: Final = (
+    EVENT_ITEM_ADDED,
+    EVENT_ITEM_REMOVED,
+    EVENT_ITEM_COMPLETED,
+    EVENT_ITEM_REOPENED,
+    EVENT_ITEM_CHANGED,
+    EVENT_BULK_CHANGE,
+)
+
+# Calendar: timed events without an end get this length; window queries are cached this long.
+CALENDAR_DEFAULT_MINUTES: Final = 60
+CALENDAR_CACHE_SECONDS: Final = 60
+# Rows with a date range can start before the requested window; query this much earlier.
+CALENDAR_RANGE_LOOKBACK_DAYS: Final = 31
+
+# Actions
+SERVICE_SET_PROPERTY: Final = "set_property"
+SERVICE_CREATE_ITEM: Final = "create_item"
