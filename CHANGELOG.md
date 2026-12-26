@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0 – 2026-12-26
+
+- New action **Set property** (`notion_workspace.set_property`): change one or several fields of a database row or a page from automations, in one request. Works for text, number, select, multi-select, status, date, checkbox, url, email, phone and people (by name, user id or `me`). Unknown select options are refused unless `create_options` is on; status options are never created.
+- New action **Create item** (`notion_workspace.create_item`): add a row with fields, page content (simple markdown) and an emoji icon. Returns the new row's id and link.
+- Pages can have **editable properties**: select, number, switch, date, date and time, and text entities instead of read-only sensors.
+- Each database gets an **event entity** for changes in Notion: item added, removed, completed, reopened or changed (with which fields, and who was assigned). The same changes are fired as the `notion_workspace_item_event` event. Nothing fires on the first refresh after a restart; more than 20 changes at once fire one `bulk_change`.
+- **Filters** per database, built in the settings: status or select is, people contains (including "me"), checkbox is, and a date within the next days, overdue or empty. The same database can now be added several times with different filters, for example one list per person.
+- **Calendar** per database (optional): rows on a date property as a read-only calendar.
+- Upgrading changes how database entries are identified internally; entity ids and names stay the same.
+- Tests: the CI installs test dependencies within Home Assistant's own version pins (a new release of a Bluetooth library broke every test from December 2026).
+
 ## 0.2.3
 
 - Debug mode is now **off by default**. Existing setups are switched off once on upgrade (it was stored as on when they were created); turn it on again under *Configure* if you want the extra logging.
