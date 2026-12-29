@@ -442,7 +442,7 @@
         },
         "value": {
           "name": "Value",
-          "description": "New value. Dates: YYYY-MM-DD, an ISO datetime, {start, end} or empty to clear. Multi-select and people: a list or comma separated. People: name, user id or \"me\"."
+          "description": "New value. Dates: YYYY-MM-DD, an ISO datetime, a range with start and end, or empty to clear. Multi-select and people: a list or comma separated. People: name, user id or \"me\"."
         },
         "properties": {
           "name": "Properties",

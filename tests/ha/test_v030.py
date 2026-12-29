@@ -10,6 +10,7 @@ from homeassistant.config_entries import SOURCE_USER, ConfigSubentryData
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry, async_capture_events
 from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClientMocker
 
@@ -48,6 +49,11 @@ from tests.fixtures import (
 )
 from tests.ha.common import database_subentry_data, mock_entry, mock_notion
 
+
+def _just_now() -> str:
+    """A last_edited_time from now: done rows older than completed_days (default 1) leave the list,
+    so a fixed date makes these tests fail from the next day on (seen on 27 Dec 2026)."""
+    return dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 async def _start(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:
     entry.add_to_hass(hass)
@@ -120,7 +126,7 @@ async def test_events_on_changes(hass: HomeAssistant, aioclient_mock: AiohttpCli
     assert state.attributes["title"] == "Rensa hängrännan"
 
     # Completed, then removed.
-    _set_rows(aioclient_mock, [row(status=OPT_DONE, edited="2026-12-26T08:00:00.000Z")])
+    _set_rows(aioclient_mock, [row(status=OPT_DONE, edited=_just_now())])
     events.clear()
     await coordinator.async_refresh()
     await hass.async_block_till_done()
@@ -164,7 +170,7 @@ async def test_write_from_ha_fires_on_next_refresh(
     mock_notion(aioclient_mock)
     entry = await _start(hass, mock_entry())
     events = async_capture_events(hass, EVENT_ITEM)
-    done = row(status=OPT_DONE, edited="2026-12-26T08:00:00.000Z")
+    done = row(status=OPT_DONE, edited=_just_now())
     aioclient_mock.patch(f"{NOTION_API_BASE}/pages/{ROW_ID_1}", json=done)
     await hass.services.async_call(
         "todo",

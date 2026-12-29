@@ -442,7 +442,7 @@
         },
         "value": {
           "name": "Värde",
-          "description": "Nytt värde. Datum: ÅÅÅÅ-MM-DD, en ISO-tidpunkt, {start, end} eller tomt för att rensa. Flerval och personer: en lista eller kommaseparerat. Personer: namn, användar-id eller ”me”."
+          "description": "Nytt värde. Datum: ÅÅÅÅ-MM-DD, en ISO-tidpunkt, ett intervall med start och end, eller tomt för att rensa. Flerval och personer: en lista eller kommaseparerat. Personer: namn, användar-id eller ”me”."
         },
         "properties": {
           "name": "Egenskaper",

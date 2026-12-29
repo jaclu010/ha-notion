@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 – 2026-12-29
+
+- The *Set property* action's description no longer contains `{start, end}`, which Home Assistant reads as a translation placeholder (the hassfest check failed on 0.3.0).
+- Tests: two change-event tests used a fixed date and failed from the day after they were written, because done rows leave the list after *completed days*. A new test checks that every translation placeholder is a plain name.
+
 ## 0.3.0 – 2026-12-26
 
 - New action **Set property** (`notion_workspace.set_property`): change one or several fields of a database row or a page from automations, in one request. Works for text, number, select, multi-select, status, date, checkbox, url, email, phone and people (by name, user id or `me`). Unknown select options are refused unless `create_options` is on; status options are never created.
