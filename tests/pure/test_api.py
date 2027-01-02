@@ -168,3 +168,15 @@ async def test_restricted_resource_is_not_found(client_factory) -> None:
     mocker.get(f"{NOTION_API_BASE}/pages/x", status=403, json={"code": "restricted_resource", "message": "?"})
     with pytest.raises(NotionNotFound):
         await make().retrieve_page("x")
+
+
+async def test_page_markdown_requested_as_v2(client_factory) -> None:
+    """1.0: page content is read as Notion-flavored Markdown (v2); 2026-03-11 still defaults to v1."""
+    mocker, make = client_factory
+    mocker.get(
+        f"{NOTION_API_BASE}/pages/x/markdown",
+        json={"object": "page_markdown", "markdown": "Hi", "truncated": False, "unknown_block_ids": []},
+    )
+    assert (await make().get_page_markdown("x"))["markdown"] == "Hi"
+    _, url, _, _ = mocker.mock_calls[0]
+    assert url.query == {"markdown_version": "v2"}

@@ -48,7 +48,7 @@ async def test_setup_creates_entities(hass: HomeAssistant, aioclient_mock: Aioht
     assert table.attributes["columns"] == ["Uppgift", "Ansvarig", "Taggar"]
     assert table.attributes["rows"][0]["cells"] == {"Ansvarig": "Testa Testsson", "Taggar": "El"}
     assert "content" not in table.attributes["rows"][0]  # "show page content" is off by default
-    assert not [c for c in aioclient_mock.mock_calls if str(c[1]).endswith(f"{ROW_ID_1}/markdown")]
+    assert not [c for c in aioclient_mock.mock_calls if c[1].path.endswith(f"{ROW_ID_1}/markdown")]
     assert table.attributes["markdown"].startswith("| Uppgift | Ansvarig | Taggar |")
     query = next(c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/query" in str(c[1]))
     assert query[2]["sorts"][0] == {"property": "due%3F", "direction": "ascending"}  # v0.2.1
@@ -119,8 +119,9 @@ async def test_row_content(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
     )
     await coordinator.async_refresh()
     await hass.async_block_till_done()
-    markdown_calls = [c for c in aioclient_mock.mock_calls if str(c[1]).endswith(f"{ROW_ID_1}/markdown")]
+    markdown_calls = [c for c in aioclient_mock.mock_calls if c[1].path.endswith(f"{ROW_ID_1}/markdown")]
     assert len(markdown_calls) == 1
+    assert markdown_calls[0][1].query == {"markdown_version": "v2"}
 
     # Completing the item never writes the content anywhere.
     aioclient_mock.patch(

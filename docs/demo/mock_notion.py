@@ -336,23 +336,23 @@ MANUAL_PAGE = {
     "properties": {"title": {"id": "title", "type": "title", "title": _rich("House manual")}},
 }
 
-MARKDOWN = {
+MARKDOWN = {  # Notion-flavored Markdown (markdown_version=v2)
     MANUAL: (
-        "## Water\n"
-        '<callout icon="💡">\n\tThe main water valve is under the kitchen sink, behind the bin.\n</callout>\n'
-        "- Turn **clockwise** to close\n- Open the garden tap to drain the pipes in winter\n"
-        "## Electricity\n"
-        "The fuse box is in the hallway cupboard.\n"
-        "<table>\n<tr><td>Fuse</td><td>Circuit</td></tr>\n<tr><td>1</td><td>Kitchen</td></tr>\n"
-        "<tr><td>2</td><td>Living room and hallway</td></tr>\n<tr><td>3</td><td>Bathroom (floor heating)</td></tr>\n"
-        "<tr><td>4</td><td>Garage and garden</td></tr>\n</table>\n"
-        "## Bins\n"
+        "## Water\n\n"
+        '<callout icon="💡" color="yellow_bg">\nThe main water valve is under the kitchen sink, behind the bin.\n</callout>\n\n'
+        "- Turn **clockwise** to close\n- Open the garden tap to drain the pipes in winter\n\n"
+        "## Electricity\n\n"
+        "The fuse box is in the hallway cupboard.\n\n"
+        '<table header-row="true">\n<tr>\n<td>Fuse</td>\n<td>Circuit</td>\n</tr>\n<tr>\n<td>1</td>\n<td>Kitchen</td>\n</tr>\n'
+        "<tr>\n<td>2</td>\n<td>Living room and hallway</td>\n</tr>\n<tr>\n<td>3</td>\n<td>Bathroom (floor heating)</td>\n</tr>\n"
+        "<tr>\n<td>4</td>\n<td>Garage and garden</td>\n</tr>\n</table>\n\n"
+        "## Bins\n\n"
         "- [x] Food waste: Mondays\n- [ ] Paper and plastic: every other Thursday\n"
     ),
     HEATING: "Serviced every autumn. Bleed the radiators before the first cold week.",
 }
 ROW_MARKDOWN = {
-    "Fix the dripping tap": "## Steps\n1. Close the valve under the sink\n2. Replace the washer\n3. Check for drips",
+    "Fix the dripping tap": "## Steps\n\n1. Close the valve under the sink\n2. Replace the washer\n3. Check for drips",
     "Clean the gutters": "- Ladder from next door\n- Gloves and a bucket\n- Check the downpipe at the corner",
 }
 
@@ -447,6 +447,17 @@ async def page(request: web.Request) -> web.Response:
 
 
 async def markdown(request: web.Request) -> web.Response:
+    if request.query.get("markdown_version") != "v2":
+        # Like API version 2026-12-01: enhanced markdown (v1) is rejected.
+        return web.json_response(
+            {
+                "object": "error",
+                "status": 400,
+                "code": "validation_error",
+                "message": "markdown_version must be v2",
+            },
+            status=400,
+        )
     found = _all_pages().get(request.match_info["id"])
     if not found:
         return _not_found()

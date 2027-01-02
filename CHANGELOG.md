@@ -17,7 +17,8 @@ First stable version. [What 1.0 keeps stable](docs/stability.md): action fields,
 - Checking an item just before a refresh no longer makes it flip back for a moment.
 - Diagnostics also hide workspace and people names.
 - New README with screenshots, and new docs: [features](docs/features.md), [reference](docs/reference.md), [actions](docs/actions.md), [events](docs/events.md).
-- Stays on Notion API version 2026-03-11 (see [reference](docs/reference.md#notion-api-version)).
+- Page content is read as **Notion-flavored Markdown**, Notion's current format (the older one is being retired). Toggles, callouts, columns, tabs, tables, to-dos, mentions, dates, equations, media and sub-pages are converted for the markdown card as before. Differences: HTML typed as text in a Notion page stays text, a toggle heading without content is a plain heading, group mentions, link previews and inline equations are now shown, and a file without a name is labelled "file".
+- Ready for Notion's next API version: a person without a name is shown by email, and writing several people or files to a property that takes one gives a clear error. Home Assistant still uses API version 2026-03-11 (see [reference](docs/reference.md#notion-api-version)).
 
 ## 0.3.1 – 2026-12-29
 

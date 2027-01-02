@@ -19,6 +19,25 @@ Before 1.0 the whole integration was reviewed twice. The first pass was a file-b
 | 11 | The note for truncated long text was hard-coded in Swedish. | Swedish text for every user. | A neutral "…". |
 | 12 | Diagnostics redacted tokens and ids, but not workspace and people names. | Names could end up in a shared issue report. | Names, avatar URLs and the workspace name are redacted too. |
 
+## Notion-flavored Markdown and API 2026-12-01
+
+Notion's API version `2026-12-01` makes Notion-flavored Markdown (markdown v2) the only page markdown, and Notion plans to retire the older enhanced markdown (v1) on every version. 1.0 reads page content as v2 already (`markdown_version=v2` on `2026-03-11`), with a converter rewritten for it:
+
+- Container blocks (callouts, quotes, toggles, toggle headings, list items, to-dos, columns, tabs, synced blocks, meeting notes) with a title and unindented children; styled tables; media, page, database and folder tags; `<mention>`, `<date>`, `<link-preview>` and colour spans; `$…$` and `$$` equations, and `<equation>`; escaped tags, which stay text; code spans and fences, which are never rewritten.
+- Each construct has a test built from Notion's specification, plus a whole-page test and a regression test: tags are paired in one pass and very deep nesting degrades to text, so a malformed page can't stall Home Assistant (the first version of the new converter took seconds on 3000 unclosed tags).
+- Readiness for `2026-12-01`: a person without a name is shown by email, and writing several people or files to a property limited to one gives a clear error. The header stays on `2026-03-11` until the remaining changes are checked against a live workspace; the [reference](reference.md#notion-api-version) has the checklist.
+
+Visible differences from 0.3.x:
+
+- Raw HTML written as text in a Notion page (for example `<details>`) is shown as text. Notion-flavored Markdown escapes it, so it can no longer be rendered.
+- A toggle heading without children is shown as a plain heading.
+- Images given as an image tag (images with a colour) are shown as images, not as file links.
+- A database link uses the database's own emoji when it has one.
+- User-group mentions (`@Family`), link previews and inline equations are shown; before they were dropped or left as `$…$`.
+- A file without a name is labelled "file" instead of the Swedish "fil".
+
+Everything else renders as before; the demo page's screenshot is byte-identical.
+
 ## Cleanup
 
 - Dead code removed: the old content separator, unused property helpers and labels.
@@ -35,4 +54,4 @@ Before 1.0 the whole integration was reviewed twice. The first pass was a file-b
 - Memory is bounded: page content for at most 50 rows, the calendar cache holds at most 8 periods, and recent writes expire.
 - Nothing can delete or archive Notion pages from Home Assistant.
 - Entity names use `has_entity_name` and translation keys. No entity gets an `entity_category`: every entity shows Notion content, none is a setting or a diagnostic value of the integration itself.
-- Notion API version: staying on `2026-03-11` (see [reference](reference.md#notion-api-version)).
+- Notion API version: the header stays on `2026-03-11`, with page content already read as markdown v2 (see [reference](reference.md#notion-api-version)).

@@ -418,6 +418,9 @@
     },
     "update_failed": {
       "message": "Kunde inte uppdatera {name} från Notion: {error}"
+    },
+    "single_entry_property": {
+      "message": "{property} tar bara emot en post i Notion (en person eller en fil). Notion svarade: {error}"
     }
   },
   "selector": {

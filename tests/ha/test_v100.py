@@ -3,8 +3,10 @@ entities, and editable page properties limited to types that have an entity."""
 
 from __future__ import annotations
 
+import pytest
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers import issue_registry as ir
@@ -21,7 +23,7 @@ from custom_components.notion_workspace.const import (
     SUBENTRY_PAGE,
 )
 from custom_components.notion_workspace.coordinator import inaccessible_issue_id
-from tests.fixtures import DATA_SOURCE, DATA_SOURCE_ID, PAGE, PAGE_ID, clone
+from tests.fixtures import DATA_SOURCE, DATA_SOURCE_ID, PAGE, PAGE_ID, ROW_ID_1, clone
 from tests.ha.common import mock_entry, mock_notion, page_subentry_data
 
 NOT_FOUND = {"object": "error", "status": 404, "code": "object_not_found", "message": "Could not find"}
@@ -269,3 +271,43 @@ async def test_deleted_due_and_calendar_property_keep_the_list_working(
         start, start + timedelta(days=7)
     )
     assert rows == []
+
+
+async def test_single_entry_people_property_gets_a_clear_error(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """API 2026-12-01 readiness: more than one person in a one-person property is explained."""
+    mock_notion(aioclient_mock)
+    entry = mock_entry()
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    aioclient_mock.patch(
+        f"{NOTION_API_BASE}/pages/{ROW_ID_1}",
+        status=400,
+        json={"code": "validation_error", "message": "Property is limited to one person."},
+    )
+    with pytest.raises(ServiceValidationError) as err:
+        await hass.services.async_call(
+            DOMAIN,
+            "set_property",
+            {"item": ROW_ID_1, "property": "Ansvarig", "value": ["Testa Testsson", "Prova Provsson"]},
+            blocking=True,
+        )
+    assert err.value.translation_key == "single_entry_property"
+    assert err.value.translation_placeholders["property"] == "Ansvarig"
+
+    # A validation error on a write with one person stays the general error.
+    aioclient_mock.clear_requests()
+    mock_notion(aioclient_mock)
+    aioclient_mock.patch(
+        f"{NOTION_API_BASE}/pages/{ROW_ID_1}", status=400, json={"code": "validation_error", "message": "bad"}
+    )
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            DOMAIN,
+            "set_property",
+            {"item": ROW_ID_1, "property": "Ansvarig", "value": "Prova Provsson"},
+            blocking=True,
+        )
+    assert err.value.translation_key == "write_failed"

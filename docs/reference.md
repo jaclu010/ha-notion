@@ -211,13 +211,31 @@ Debug mode (*Settings → Devices & services → Notion Workspace → Configure*
 
 ## Notion API version
 
-The integration sends `Notion-Version: 2026-03-11`.
+The integration sends `Notion-Version: 2026-03-11`, and reads page content as **Notion-flavored Markdown** (`markdown_version=v2`).
 
-Notion's newest version (as of 1.0) is `2026-12-01`. Its main change is that page markdown comes in a new format (`markdown_version: "v2"`, with `v1` refused). The integration converts Notion's markdown (version 1) to markdown that Home Assistant's cards render, and the new format has not been verified against that converter. The other changes in that version do not affect the endpoints used here. So 1.0 stays on `2026-03-11`, which Notion still supports. A later release will move to the new version with tests for the new markdown.
+Notion's newest version (as of 1.0) is `2026-12-01`. On it, markdown endpoints default to v2 and refuse the older enhanced markdown (v1), and Notion plans to retire v1 on every API version. So 1.0 already asks for v2 on `2026-03-11`: nothing about page content changes when the header moves. The converter follows Notion's Notion-flavored Markdown specification and is tested construct by construct (`tests/pure/test_markdown.py`).
 
-Endpoints used: `users/me`, `users`, `search`, `data_sources/{id}`, `data_sources/{id}/query`, `views`, `views/{id}`, `pages` (create), `pages/{id}` (read, update properties), `pages/{id}/markdown` (read), `blocks/{id}/children` (append, for long content of new rows). Never: deleting, archiving or moving pages, blocks or databases.
+The header itself stays on `2026-03-11` for 1.0, because the other changes in `2026-12-01` could not be checked against a live workspace before the release. The integration is already prepared for them:
 
-`create_item` turns its markdown into Notion blocks itself instead of using Notion's `markdown` parameter for new pages. The parameter would also interpret Notion's own tags in the text (callouts, mentions, columns), so what an automation writes would no longer be what ends up in Notion. The blocks path is tested and stays.
+| Change in `2026-12-01` | Status in 1.0 |
+|---|---|
+| Markdown endpoints default to v2 and refuse v1 | Done: v2 is requested explicitly. |
+| A person's `name` can be `null` | Done: the person's email is shown instead (names are redacted in diagnostics, emails too). |
+| More than one person or file in a property limited to one is refused | Done: reported as a clear error naming the property. |
+| Search and data source queries return only the title unless `filter_properties` is passed | Queries always pass `filter_properties` with the properties the integration uses. Search is only used for titles and icons in the pickers. Check below. |
+| Status `equals` matches option names only | Filters are built with option names. Check below. |
+| `pages.updateMarkdown` and `insert_content` changes | Not used. |
+
+Checklist for switching the header to `2026-12-01`:
+
+1. Change `NOTION_VERSION` in `const.py` and the header test in `tests/pure/test_api.py`.
+2. Against a test workspace, check each endpoint below with the new header: the setup flow's database and page pickers, a database with and without extra columns, a status filter, a people filter with "me", a page with properties, and page content.
+3. Check that search results still carry titles and icons for the pickers, and that a row found by searching (as a page) still loads all its properties.
+4. Run the tests, then note the change in the changelog. Entity ids, settings and events are not affected.
+
+Endpoints used: `users/me`, `users`, `search`, `data_sources/{id}`, `data_sources/{id}/query`, `views`, `views/{id}`, `pages` (create), `pages/{id}` (read, update properties), `pages/{id}/markdown` (read, v2), `blocks/{id}/children` (append, for long content of new rows). Never: deleting, archiving or moving pages, blocks or databases.
+
+`create_item` turns its markdown into Notion blocks itself instead of using Notion's `markdown` parameter for new pages. That parameter (v2 or not) interprets Notion's own tags in the text: an automation writing `<callout>` or a mention-like tag from template data would get a callout or a mention instead of the text it wrote. Building blocks keeps what is written literal, does not depend on the markdown version, and is tested.
 
 ## Development
 

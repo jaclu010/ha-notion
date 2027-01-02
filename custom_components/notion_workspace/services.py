@@ -90,6 +90,26 @@ def _write_failed(err: NotionError) -> HomeAssistantError:
     )
 
 
+def _write_error(
+    err: NotionError, props: list[SchemaProperty], payload: Mapping[str, Any]
+) -> HomeAssistantError:
+    """The error for a rejected write.
+
+    From API version 2026-12-01 Notion rejects more than one person or file in a property that is
+    limited to one. The schema does not say which properties are, so a validation error on a write
+    that set several is reported as that.
+    """
+    if err.code == "validation_error":
+        by_id = schema_by_id(props)
+        for key, value in payload.items():
+            if isinstance(value, dict) and any(
+                len(value.get(kind) or []) > 1 for kind in ("people", "files")
+            ):
+                prop = by_id.get(key)
+                return _invalid("single_entry_property", property=prop.name if prop else key, error=str(err))
+    return _write_failed(err)
+
+
 def _loaded_entries(hass: HomeAssistant) -> list[NotionConfigEntry]:
     entries = hass.config_entries.async_loaded_entries(DOMAIN)
     if not entries:
@@ -235,7 +255,7 @@ async def write_properties(
     try:
         page = await _runtime(entry).client.update_page(page_id, payload)
     except NotionError as err:
-        raise _write_failed(err) from err
+        raise _write_error(err, props, payload) from err
     apply_written_page(hass, page)
     return page
 
@@ -355,7 +375,7 @@ async def _async_create_item(call: ServiceCall) -> ServiceResponse:
             coordinator.data_source_id, payload, children=children, icon=data.get(ATTR_ICON) or None
         )
     except NotionError as err:
-        raise _write_failed(err) from err
+        raise _write_error(err, props, payload) from err
     apply_written_page(hass, page)
     return {"id": page.get("id"), "url": page.get("url")}
 

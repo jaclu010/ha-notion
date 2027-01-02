@@ -67,6 +67,13 @@ def plain_text(rich_text: list[dict[str, Any]] | None) -> str:
     return "".join(item.get("plain_text") or item.get("text", {}).get("content", "") for item in rich_text)
 
 
+def user_display_name(user: dict[str, Any] | None) -> str:
+    """A user's name, or a person's email when the name is empty (null from API 2026-12-01)."""
+    if not user:
+        return ""
+    return str(user.get("name") or (user.get("person") or {}).get("email") or "")
+
+
 def object_title(obj: dict[str, Any]) -> str:
     """Return the title of a page or data source object."""
     if obj.get("object") == "data_source" or "title" in obj and isinstance(obj["title"], list):
@@ -298,11 +305,12 @@ class NotionClient:
 
     def known_users(self) -> dict[str, str]:
         """Users seen so far: id -> name."""
-        return {uid: user["name"] for uid, user in self._user_cache.items() if user and user.get("name")}
+        names = {uid: user_display_name(user) for uid, user in self._user_cache.items()}
+        return {uid: name for uid, name in names.items() if name}
 
     def remember_user(self, user: dict[str, Any]) -> None:
         """Cache a user object seen in another response."""
-        if user.get("id") and user.get("name"):
+        if user.get("id") and user_display_name(user):
             self._user_cache[user["id"]] = user
 
     # Search
@@ -402,5 +410,9 @@ class NotionClient:
         return await self.request("PATCH", f"/pages/{page_id}", body={"properties": properties})
 
     async def get_page_markdown(self, page_id: str) -> dict[str, Any]:
-        """Return the page content as Notion enhanced markdown."""
-        return await self.request("GET", f"/pages/{page_id}/markdown")
+        """Return the page content as Notion-flavored Markdown (markdown v2).
+
+        v2 is requested explicitly: API version 2026-03-11 still defaults to the deprecated
+        enhanced markdown (v1), which 2026-12-01 rejects and Notion plans to retire.
+        """
+        return await self.request("GET", f"/pages/{page_id}/markdown", query=[("markdown_version", "v2")])

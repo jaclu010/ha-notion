@@ -43,6 +43,7 @@ from .api import (
     NotionError,
     object_icon,
     object_title,
+    user_display_name,
 )
 from .const import (
     AUTH_OAUTH,
@@ -238,7 +239,7 @@ async def load_database_context(client: NotionClient, data_source_id: str) -> Da
     if any(p.type == "people" for p in props):
         users = sorted(
             (
-                (u["id"], u.get("name") or u["id"])
+                (u["id"], user_display_name(u) or u["id"])
                 for u in await client.list_users()
                 if u.get("type") == "person"
             ),

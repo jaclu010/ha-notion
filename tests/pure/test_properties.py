@@ -141,3 +141,28 @@ def test_rich_text_chunks_count_utf16_units() -> None:
     assert [len(c["text"]["content"]) for c in chunks] == [1000, 500]
     assert "".join(c["text"]["content"] for c in chunks) == "🔧" * 1500
     assert [len(c["text"]["content"]) for c in rich_text_payload("a" * 4001)] == [2000, 2000, 1]
+
+
+def test_person_without_a_name_falls_back_to_email() -> None:
+    """API 2026-12-01 readiness: a person's name can be null; the email is shown instead."""
+    from custom_components.notion_workspace.api import user_display_name
+    from custom_components.notion_workspace.properties import user_ids, user_name
+
+    nameless = {
+        "object": "user",
+        "id": USER_ID,
+        "type": "person",
+        "name": None,
+        "person": {"email": "sam@example.com"},
+    }
+    assert user_display_name(nameless) == "sam@example.com"
+    assert user_name(nameless, {}) == "sam@example.com"
+    assert user_display_name({"object": "user", "id": USER_ID, "name": None}) == ""
+    assert user_name({"object": "user", "id": USER_ID, "name": None}, {USER_ID: "Sam"}) == "Sam"
+    from custom_components.notion_workspace.const import META_CREATED_BY
+
+    page = row()
+    page["created_by"] = nameless
+    assert USER_ID not in user_ids(page, {META_CREATED_BY})
+    page["created_by"] = {"object": "user", "id": USER_ID, "name": None}
+    assert USER_ID in user_ids(page, {META_CREATED_BY})

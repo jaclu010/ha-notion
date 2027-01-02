@@ -151,7 +151,7 @@ VIEW = {
 
 MARKDOWN = {
     "object": "page_markdown",
-    "markdown": '# Manual\n<callout icon="💡">\n\tStäng av huvudkranen först\n</callout>',
+    "markdown": '# Manual\n\n<callout icon="💡">\nStäng av huvudkranen först\n</callout>',
     "truncated": False,
     "unknown_block_ids": [],
 }
@@ -159,7 +159,7 @@ MARKDOWN = {
 
 ROW_MARKDOWN = {
     "object": "page_markdown",
-    "markdown": "## Steg\n- Släck i elcentralen\n- Byt till **E27**",
+    "markdown": "## Steg\n\n- Släck i elcentralen\n- Byt till **E27**",
     "truncated": False,
     "unknown_block_ids": [],
 }

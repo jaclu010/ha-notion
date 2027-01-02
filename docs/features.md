@@ -18,7 +18,7 @@ Notion Workspace connects Notion databases and pages to Home Assistant, reading 
 
 | | |
 |---|---|
-| Content | The page as markdown for the markdown card: headings, lists, to-dos, tables, quotes, callouts, code, links and images. Only changed pages are downloaded again. |
+| Content | The page as markdown for the markdown card: headings, lists, to-dos, tables, quotes, callouts, toggles, columns, code, equations, mentions, dates, links, images and files. Read as Notion-flavored Markdown (Notion's current format). Only changed pages are downloaded again. |
 | Properties | Read-only sensors and binary sensors for any property (people, dates, numbers, select, status, formulas, rollups …). |
 | Editable properties | Select and status → `select`, number → `number`, checkbox → `switch`, date → `date` or `datetime`, text, url, email and phone → `text`. |
 
@@ -41,6 +41,7 @@ Notion Workspace connects Notion databases and pages to Home Assistant, reading 
 - **Delete or archive** anything in Notion. Removing a todo item in Home Assistant is not supported on purpose.
 - **Real-time updates.** Notion's webhooks need a public URL, so the integration polls (every 60 seconds by default, 15 at the least). Writes from Home Assistant show up at once.
 - **Edit page content.** Content is read-only; new rows can get initial content.
+- **Keep colours.** Text and block colours in page content are not shown. HTML typed as text in a Notion page stays text.
 - **Edit relations, rollups, formulas, files or multi-select/people from page entities.** Multi-select and people can still be set with `set_property`.
 - **More than 500 rows per database list** (the first 500 after filter and sort); page content only for the first 50 rows, each cut to 6000 characters.
 - **Comments, users and workspace settings.**

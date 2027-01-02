@@ -418,6 +418,9 @@
     },
     "update_failed": {
       "message": "Could not update {name} from Notion: {error}"
+    },
+    "single_entry_property": {
+      "message": "{property} takes only one entry in Notion (one person or one file). Notion said: {error}"
     }
   },
   "selector": {

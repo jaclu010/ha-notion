@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, tzinfo
 from typing import Any
 
-from .api import plain_text
+from .api import plain_text, user_display_name
 from .const import (
     META_CREATED_BY,
     META_CREATED_TIME,
@@ -90,9 +90,7 @@ def user_name(user: Mapping[str, Any] | None, user_names: Mapping[str, str]) -> 
     """Return a display name for a user object."""
     if not user:
         return ""
-    if user.get("name"):
-        return str(user["name"])
-    return user_names.get(user.get("id", ""), "")
+    return user_display_name(user) or user_names.get(user.get("id", ""), "")
 
 
 def user_ids(page: Mapping[str, Any], property_ids: set[str] | None = None) -> set[str]:
@@ -100,7 +98,7 @@ def user_ids(page: Mapping[str, Any], property_ids: set[str] | None = None) -> s
     ids: set[str] = set()
 
     def add(user: Mapping[str, Any] | None) -> None:
-        if user and user.get("id") and not user.get("name"):
+        if user and user.get("id") and not user_display_name(user):
             ids.add(user["id"])
 
     if property_ids is None or META_CREATED_BY in property_ids:

@@ -15,7 +15,15 @@ from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .api import NotionAuthError, NotionClient, NotionError, NotionNotFound, object_title, truncate
+from .api import (
+    NotionAuthError,
+    NotionClient,
+    NotionError,
+    NotionNotFound,
+    object_title,
+    truncate,
+    user_display_name,
+)
 from .changes import RowEvent, RowSnapshot, diff, snapshots
 from .const import (
     CALENDAR_CACHE_SECONDS,
@@ -73,8 +81,8 @@ async def resolve_user_names(client: NotionClient, ids: set[str]) -> dict[str, s
     names: dict[str, str] = {}
     for user_id in ids:
         user = await client.retrieve_user(user_id)
-        if user and user.get("name"):
-            names[user_id] = user["name"]
+        if name := user_display_name(user):
+            names[user_id] = name
     return names
 
 
