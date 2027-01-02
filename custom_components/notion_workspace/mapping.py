@@ -36,13 +36,13 @@ from .properties import (
 DONE_GROUP_NAMES = {"complete", "completed", "done", "klar", "klart", "avklarad", "färdig"}
 TODO_GROUP_NAMES = {"to-do", "to do", "todo", "not started", "att göra", "ej påbörjad"}
 
-DONE_NAME_RE = re.compile(r"done|klar|complete|finished|färdig|checked|avbockad", re.I)
-STATUS_NAME_RE = re.compile(r"status|state|tillstånd", re.I)
-DUE_NAME_RE = re.compile(r"due|deadline|förfall|slutdatum|senast", re.I)
-DATE_NAME_RE = re.compile(r"date|datum|när|when", re.I)
-DATE_EXCLUDE_RE = re.compile(r"complet|klar|created|skapad|start", re.I)
-DESCRIPTION_NAME_RE = re.compile(r"desc|beskriv|note|anteckn|kommentar|comment|detalj", re.I)
-ASSIGNEE_NAME_RE = re.compile(r"assign|responsible|ansvarig|owner|ägare|tilldelad", re.I)
+DONE_NAME_RE = re.compile(r"done|klar|complete|finished|färdig|checked|avbockad", re.IGNORECASE)
+STATUS_NAME_RE = re.compile(r"status|state|tillstånd", re.IGNORECASE)
+DUE_NAME_RE = re.compile(r"due|deadline|förfall|slutdatum|senast", re.IGNORECASE)
+DATE_NAME_RE = re.compile(r"date|datum|när|when", re.IGNORECASE)
+DATE_EXCLUDE_RE = re.compile(r"complet|klar|created|skapad|start", re.IGNORECASE)
+DESCRIPTION_NAME_RE = re.compile(r"desc|beskriv|note|anteckn|kommentar|comment|detalj", re.IGNORECASE)
+ASSIGNEE_NAME_RE = re.compile(r"assign|responsible|ansvarig|owner|ägare|tilldelad", re.IGNORECASE)
 
 COLUMN_TYPES = (
     "status",
@@ -58,10 +58,17 @@ COLUMN_TYPES = (
 DEFAULT_SORTS = [{"timestamp": "created_time", "direction": "ascending"}]
 
 
-def default_sorts(config: Mapping[str, Any]) -> list[dict[str, Any]]:
+def default_sorts(
+    config: Mapping[str, Any], props: Sequence[SchemaProperty] | None = None
+) -> list[dict[str, Any]]:
     """Sort order without a view: by due date ascending when the todo list has one (Notion puts
-    rows without a date last), then by creation time."""
+    rows without a date last), then by creation time.
+
+    With `props`, a due property that no longer exists is left out (Notion refuses a sort on an
+    unknown property, which would fail every refresh)."""
     due = config.get(CONF_DUE_PROPERTY) if config.get(CONF_TODO_ENABLED) else None
+    if due and props is not None and due not in schema_by_id(props):
+        due = None
     if due:
         return [{"property": due, "direction": "ascending"}, *DEFAULT_SORTS]
     return list(DEFAULT_SORTS)
@@ -242,8 +249,10 @@ def build_filter(
     return {"or": [open_cond, recent]}
 
 
-def filter_property_ids(config: Mapping[str, Any]) -> list[str]:
-    """Property ids the rows must include."""
+def filter_property_ids(
+    config: Mapping[str, Any], props: Sequence[SchemaProperty] | None = None
+) -> list[str]:
+    """Property ids the rows must include; with `props`, only those the schema still has."""
     ids: list[str] = []
     keys = [CONF_TITLE_PROPERTY]
     if config.get(CONF_TODO_ENABLED):
@@ -263,6 +272,9 @@ def filter_property_ids(config: Mapping[str, Any]) -> list[str]:
     for column in extra:
         if column not in ids:
             ids.append(column)
+    if props is not None:
+        known = schema_by_id(props)
+        ids = [prop_id for prop_id in ids if prop_id in known]
     return ids
 
 
@@ -319,12 +331,11 @@ class TodoFields:
     due: date | datetime | None
     description_text: str | None
     column_line: str
-    content: str | None = None
 
     @property
     def description(self) -> str | None:
-        """Description shown in HA: description text, the column line, then the page content."""
-        return compose_description(self.description_text, self.column_line, self.content)
+        """Description shown in HA: the description text, then the column line."""
+        return compose_description(self.description_text, self.column_line)
 
 
 def column_values(
@@ -354,51 +365,25 @@ def column_values(
     return values
 
 
-def column_line(values: Sequence[tuple[str, PropertyValue]]) -> str:
-    """Render column values as one markdown line."""
-    return " · ".join(f"**{name}:** {value.display}" for name, value in values if value.display)
+def column_line(values: Sequence[tuple[str, PropertyValue]], *, markdown: bool = True) -> str:
+    """Render column values as one line: markdown (bold names) for the todo list, or plain text
+    (for calendar events, whose description Home Assistant shows as is)."""
+    if markdown:
+        return " · ".join(f"**{name}:** {value.display}" for name, value in values if value.display)
+    return " · ".join(f"{name}: {value.display}" for name, value in values if value.display)
 
 
-# Separates the description text and column line from the page content in a todo
-# description. Renders as a horizontal rule.
-CONTENT_SEPARATOR = "\n\n---\n\n"
-
-
-def compose_description(text: str | None, line: str, content: str | None = None) -> str | None:
-    """Join the description text, the generated column line and the page content."""
-    head = "\n\n".join(part for part in (text, line) if part)
-    if content:
-        return f"{head}{CONTENT_SEPARATOR}{content}" if head else content
-    return head or None
+def compose_description(text: str | None, line: str) -> str | None:
+    """Join the description text and the generated column line."""
+    return "\n\n".join(part for part in (text, line) if part) or None
 
 
 def strip_column_line(description: str | None, line: str) -> str:
-    """Remove the generated column line from a description edited in HA."""
+    """The description text from a description edited in HA, without the generated column line."""
     text = description or ""
     if line and text.rstrip().endswith(line):
         text = text.rstrip()[: -len(line)]
     return text.strip()
-
-
-def strip_generated(description: str | None, old: TodoFields) -> str:
-    """The description text from a description edited in HA, without the generated parts.
-
-    The page content is read-only: an unchanged content block is removed exactly; an edited
-    one is cut at the first separator, so edits to the content are never written back.
-    """
-    text = (description or "").rstrip()
-    content = (old.content or "").strip()
-    if content:
-        head = "\n\n".join(part for part in (old.description_text, old.column_line) if part)
-        if text.endswith(CONTENT_SEPARATOR + content):
-            text = text[: -len(CONTENT_SEPARATOR + content)]
-        elif text.endswith(content):
-            text = text[: -len(content)]
-        elif not head:
-            return ""  # the content alone was edited: nothing of the description to keep
-        elif CONTENT_SEPARATOR in text:
-            text = text.split(CONTENT_SEPARATOR, 1)[0]
-    return strip_column_line(text, old.column_line)
 
 
 def todo_fields(
@@ -408,9 +393,8 @@ def todo_fields(
     tz: tzinfo | None = None,
     user_names: Mapping[str, str] | None = None,
     schema: Mapping[str, SchemaProperty] | None = None,
-    content: str | None = None,
 ) -> TodoFields:
-    """Extract todo fields from a row; `content` is the row's page content as markdown."""
+    """Extract todo fields from a row."""
     title_prop = _page_prop(page, config.get(CONF_TITLE_PROPERTY) or "title")
     if title_prop is None:
         title_prop = next(
@@ -438,7 +422,6 @@ def todo_fields(
         due=due,
         description_text=description_text,
         column_line=line,
-        content=content or None,
     )
 
 
@@ -507,7 +490,7 @@ def update_payload(
     if config.get(CONF_DUE_PROPERTY) and due != old.due:
         payload[config[CONF_DUE_PROPERTY]] = date_payload(due)
     if config.get(CONF_DESCRIPTION_PROPERTY):
-        new_text = strip_generated(description, old)
+        new_text = strip_column_line(description, old.column_line)
         if new_text != (old.description_text or ""):
             payload[config[CONF_DESCRIPTION_PROPERTY]] = {"rich_text": rich_text_payload(new_text)}
     return payload
@@ -660,12 +643,14 @@ def calendar_description(
     user_names: Mapping[str, str] | None = None,
     schema: Mapping[str, SchemaProperty] | None = None,
 ) -> str | None:
-    """Description of a calendar event: the description property and the column line."""
+    """Description of a calendar event: the description property and the column line, as plain text
+    (Home Assistant's calendar shows the description as is, so no markdown)."""
     desc_prop = _page_prop(page, config.get(CONF_DESCRIPTION_PROPERTY))
     text = (
         plain_text(desc_prop.get("rich_text")) if desc_prop and desc_prop.get("type") == "rich_text" else None
     )
     line = column_line(
-        column_values(page, config.get(CONF_COLUMNS) or [], tz=tz, user_names=user_names, schema=schema)
+        column_values(page, config.get(CONF_COLUMNS) or [], tz=tz, user_names=user_names, schema=schema),
+        markdown=False,
     )
     return compose_description(text or None, line)

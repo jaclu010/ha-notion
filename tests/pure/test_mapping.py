@@ -16,9 +16,8 @@ from custom_components.notion_workspace.const import (
     CONF_TODO_ENABLED,
 )
 from custom_components.notion_workspace.mapping import (
-    CONTENT_SEPARATOR,
-    TodoFields,
     build_filter,
+    calendar_description,
     compose_description,
     create_payload,
     default_columns,
@@ -29,7 +28,6 @@ from custom_components.notion_workspace.mapping import (
     schema_by_id,
     schema_properties,
     strip_column_line,
-    strip_generated,
     table_markdown,
     table_rows,
     todo_fields,
@@ -214,54 +212,17 @@ def test_strip_column_line() -> None:
     assert strip_column_line("Helt ny", "**A:** b") == "Helt ny"
 
 
-def _fields(text: str | None, line: str, content: str | None) -> TodoFields:
-    return TodoFields(
-        uid="x",
-        summary="s",
-        completed=False,
-        due=None,
-        description_text=text,
-        column_line=line,
-        content=content,
-    )
+def test_compose_description() -> None:
+    assert compose_description("Text", "**A:** b") == "Text\n\n**A:** b"
+    assert compose_description(None, "") is None
+    assert compose_description("Text", "") == "Text"
 
 
-def test_compose_description_with_content() -> None:
-    assert compose_description("Text", "**A:** b", "# Rubrik\n\nBrödtext") == (
-        f"Text\n\n**A:** b{CONTENT_SEPARATOR}# Rubrik\n\nBrödtext"
-    )
-    assert compose_description(None, "", "Bara innehåll") == "Bara innehåll"
-    assert compose_description(None, "", None) is None
-    assert compose_description("Text", "", None) == "Text"
-
-
-def test_strip_generated_keeps_content_read_only() -> None:
-    old = _fields("Text", "**A:** b", "# Rubrik\n\n---\n\nmer")
-    shown = old.description
-    # Unchanged: only the description text is left, so no write.
-    assert strip_generated(shown, old) == "Text"
-    # The description text edited, content untouched.
-    assert strip_generated(shown.replace("Text", "Ny text"), old) == "Ny text"
-    # The content edited: cut at the first separator, the edit is dropped.
-    assert strip_generated(shown.replace("mer", "ändrat"), old) == "Text"
-    # Content and separator deleted: the rest is the description.
-    assert strip_generated("Text\n\n**A:** b", old) == "Text"
-
-
-def test_strip_generated_without_head() -> None:
-    old = _fields(None, "", "Bara innehåll")
-    assert strip_generated("Bara innehåll", old) == ""
-    assert strip_generated("Ny beskrivning\n\nBara innehåll", old) == "Ny beskrivning"
-    assert strip_generated("Bara ändrat innehåll", old) == ""
-    # No content: behaves like before.
-    assert strip_generated("Text\n\n**A:** b", _fields("Text", "**A:** b", None)) == "Text"
-
-
-def test_update_payload_never_writes_content() -> None:
+def test_update_payload_strips_column_line() -> None:
     props = PROPS
-    cfg = {**detect_todo_mapping(props), "description_property": "note"}
-    old = todo_fields(row(note="Anteckning"), cfg, schema=schema_by_id(props), content="# Sida\n\nInnehåll")
-    assert old.description.endswith(f"{CONTENT_SEPARATOR}# Sida\n\nInnehåll")
+    cfg = {**detect_todo_mapping(props), "description_property": "note", CONF_COLUMNS: ["tags"]}
+    old = todo_fields(row(note="Anteckning"), cfg, schema=schema_by_id(props))
+    assert old.description == "Anteckning\n\n**Taggar:** El"
     unchanged = update_payload(
         cfg, props, old, summary=None, completed=None, due=old.due, description=old.description
     )
@@ -273,9 +234,17 @@ def test_update_payload_never_writes_content() -> None:
         summary=None,
         completed=None,
         due=old.due,
-        description=old.description.replace("Innehåll", "Hack"),
+        description=old.description.replace("Anteckning", "Ny text"),
     )
-    assert edited == {}
+    assert edited == {"note": {"rich_text": [{"type": "text", "text": {"content": "Ny text"}}]}}
+
+
+def test_calendar_description_is_plain_text() -> None:
+    """Home Assistant's calendar shows descriptions as is: no markdown bold."""
+    cfg = {**detect_todo_mapping(PROPS), "description_property": "note", CONF_COLUMNS: ["ppl", "tags"]}
+    text = calendar_description(row(note="Ta stegen"), cfg, schema=schema_by_id(PROPS))
+    assert text == "Ta stegen\n\nAnsvarig: Testa Testsson · Taggar: El"
+    assert "**" not in text
 
 
 def test_default_sorts_by_due_date() -> None:
@@ -313,3 +282,12 @@ def test_table() -> None:
     markdown = table_markdown(rows, ["Taggar", "Kostnad"], "Uppgift")
     assert markdown.splitlines()[0] == "| Uppgift | Taggar | Kostnad |"
     assert "[Rör \\| läcker](https://www.notion.so/" in markdown.splitlines()[3]
+
+
+def test_deleted_due_property_not_sorted_or_requested() -> None:
+    """1.0: a due property deleted in Notion must not end up in the query (Notion refuses it)."""
+    cfg = {**detect_todo_mapping(PROPS), "todo_enabled": True}
+    without_due = [p for p in PROPS if p.id != "due%3F"]
+    assert default_sorts(cfg, without_due) == [{"timestamp": "created_time", "direction": "ascending"}]
+    assert "due%3F" not in filter_property_ids(cfg, without_due)
+    assert "due%3F" in filter_property_ids(cfg, PROPS)

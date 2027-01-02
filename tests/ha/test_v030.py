@@ -55,6 +55,7 @@ def _just_now() -> str:
     so a fixed date makes these tests fail from the next day on (seen on 27 Dec 2026)."""
     return dt_util.utcnow().strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
+
 async def _start(hass: HomeAssistant, entry: MockConfigEntry) -> MockConfigEntry:
     entry.add_to_hass(hass)
     await hass.config.async_set_time_zone("Europe/Stockholm")
@@ -151,7 +152,7 @@ async def test_bulk_change_and_no_events_after_reload(
     _set_rows(aioclient_mock, many)
     await _database(entry).async_refresh()
     await hass.async_block_till_done()
-    assert [e.data for e in events][0]["type"] == "bulk_change"
+    assert events[0].data["type"] == "bulk_change"
     assert events[0].data["count"] == 26  # 25 added, 1 removed
     assert events[0].data["counts"] == {"item_added": 25, "item_removed": 1}
     assert hass.states.get("event.hemmafix_changes").attributes["count"] == 26
@@ -230,7 +231,7 @@ async def test_two_subentries_for_one_database(
     assert mine["and"][0]["or"][0] == {"property": "st%3A1", "status": {"equals": "Inte påbörjad"}}
     theirs = next(f for f in filters if f is not mine)
     assert {"property": "ppl", "people": {"contains": USER_ID_2}} in theirs["and"]
-    assert any("before" in (c.get("date") or {}) for c in theirs["and"])
+    assert any("on_or_before" in (c.get("date") or {}) for c in theirs["and"])
     assert {_database(entry, "Hemmafix").filter_mode, _database(entry, "Hemmafix Prova").filter_mode} == {
         "server"
     }
@@ -241,13 +242,16 @@ async def test_created_row_only_added_to_matching_list(
 ) -> None:
     mock_notion(aioclient_mock)
     await _start(hass, _two_lists())
+    # The mock answers every query with the same row; it is not assigned to Prova, so the
+    # local check (applied after the server filter since 1.0) keeps it out of that list.
+    assert hass.states.get("todo.hemmafix_prova").state == "0"
     mine = row(ROW_ID_2, title="Min")  # assigned to USER_ID ("me"), not overdue
     aioclient_mock.post(f"{NOTION_API_BASE}/pages", json=mine)
     await hass.services.async_call(
         "todo", "add_item", {"entity_id": "todo.hemmafix", "item": "Min"}, blocking=True
     )
     assert hass.states.get("todo.hemmafix").state == "2"
-    assert hass.states.get("todo.hemmafix_prova").state == "1"
+    assert hass.states.get("todo.hemmafix_prova").state == "0"
 
 
 async def test_view_filter_too_deep_falls_back_to_client_side(
@@ -415,24 +419,24 @@ async def test_calendar(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
             "start": "2026-10-20",
             "end": "2026-10-21",  # all-day: end is the day after
             "summary": "Byt lampa",
-            "description": "**Ansvarig:** Testa Testsson",
+            "description": "Ansvarig: Testa Testsson",
         },
         {
             "start": "2026-10-21T09:00:00+02:00",
             "end": "2026-10-21T10:30:00+02:00",
             "summary": "Elektriker",
-            "description": "**Ansvarig:** Testa Testsson",
+            "description": "Ansvarig: Testa Testsson",
         },
         {
             # A completed row is still on the calendar; Notion's inclusive end 19 Oct -> 20 Oct.
             "start": "2026-10-10",
             "end": "2026-10-20",
             "summary": "Semester",
-            "description": "**Ansvarig:** Testa Testsson",
+            "description": "Ansvarig: Testa Testsson",
         },
     ]
     [query] = _queries(aioclient_mock)
-    assert {"property": "due%3F", "date": {"on_or_before": "2026-10-26"}} in query["filter"]["and"]
+    assert {"property": "due%3F", "date": {"on_or_before": "2026-10-27"}} in query["filter"]["and"]
     assert {"property": "due%3F", "date": {"on_or_after": "2026-09-18"}} in query["filter"]["and"]
     assert query["sorts"] == [{"property": "due%3F", "direction": "ascending"}]
 

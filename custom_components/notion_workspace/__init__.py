@@ -13,7 +13,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
 from homeassistant.helpers import config_entry_oauth2_flow
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
@@ -23,14 +25,19 @@ from .const import (
     CONF_API_TOKEN,
     CONF_AUTH_TYPE,
     CONF_DEBUG,
-    CONF_EDITABLE,
     CONF_USER_ID,
     DEFAULT_DEBUG,
     DOMAIN,
     SUBENTRY_DATABASE,
     SUBENTRY_PAGE,
 )
-from .coordinator import NotionDatabaseCoordinator, NotionPageCoordinator
+from .coordinator import (
+    INACCESSIBLE_PREFIX,
+    NotionDatabaseCoordinator,
+    NotionPageCoordinator,
+    inaccessible_issue_id,
+)
+from .entity import expected_unique_ids
 from .filters import subentry_unique_id
 from .services import async_setup_services
 
@@ -171,26 +178,56 @@ async def async_setup_entry(hass: HomeAssistant, entry: NotionConfigEntry) -> bo
             raise coordinator.last_exception
 
     entry.runtime_data = runtime
-    _remove_replaced_sensors(hass, entry)
+    _remove_stale(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_update_listener))
     return True
 
 
-def _remove_replaced_sensors(hass: HomeAssistant, entry: NotionConfigEntry) -> None:
-    """Remove read-only property sensors of page properties that are now editable entities."""
-    registry = er.async_get(hass)
-    for subentry_id, subentry in entry.subentries.items():
-        for key in subentry.data.get(CONF_EDITABLE) or []:
-            for domain in (Platform.SENSOR, Platform.BINARY_SENSOR):
-                entity_id = registry.async_get_entity_id(domain, DOMAIN, f"{subentry_id}_prop_{key}")
-                if entity_id:
-                    registry.async_remove(entity_id)
+def _remove_stale(hass: HomeAssistant, entry: NotionConfigEntry) -> None:
+    """Remove devices, entities and repair issues left behind by removed subentries or old settings.
+
+    Home Assistant removes a subentry's device and entities when the subentry is deleted; this
+    also catches what earlier versions or changed settings left behind (a deselected property,
+    a calendar turned off, a page property that became editable).
+    """
+    entity_registry = er.async_get(hass)
+    expected = {
+        subentry_id: expected_unique_ids(subentry) for subentry_id, subentry in entry.subentries.items()
+    }
+    for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
+        subentry_id = entity.config_subentry_id
+        if subentry_id is None:
+            continue
+        if subentry_id not in expected or entity.unique_id not in expected[subentry_id]:
+            _LOGGER.debug("Removing stale entity %s (%s)", entity.entity_id, entity.unique_id)
+            entity_registry.async_remove(entity.entity_id)
+    device_registry = dr.async_get(hass)
+    for device in dr.async_entries_for_config_entry(device_registry, entry.entry_id):
+        ids = {identifier for domain, identifier in device.identifiers if domain == DOMAIN}
+        if ids and not ids & expected.keys():
+            _LOGGER.debug("Removing device %s of a removed subentry", device.name)
+            device_registry.async_remove_device(device.id)
+    # Repair issues of subentries that no longer exist in any entry of this integration.
+    known = {
+        subentry_id for other in hass.config_entries.async_entries(DOMAIN) for subentry_id in other.subentries
+    }
+    for domain, issue_key in list(ir.async_get(hass).issues):
+        if domain != DOMAIN or not issue_key.startswith(INACCESSIBLE_PREFIX):
+            continue
+        if issue_key.removeprefix(INACCESSIBLE_PREFIX) not in known:
+            ir.async_delete_issue(hass, DOMAIN, issue_key)
 
 
 async def _async_update_listener(hass: HomeAssistant, entry: NotionConfigEntry) -> None:
     """Reload when options or subentries change."""
     await hass.config_entries.async_reload(entry.entry_id)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: NotionConfigEntry) -> None:
+    """Remove the repair issues of a deleted entry."""
+    for subentry_id in entry.subentries:
+        ir.async_delete_issue(hass, DOMAIN, inaccessible_issue_id(subentry_id))
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: NotionConfigEntry) -> bool:

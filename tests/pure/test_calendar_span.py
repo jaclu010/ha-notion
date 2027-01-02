@@ -99,11 +99,11 @@ def test_mixed_range_is_all_day() -> None:
     assert (result.start, result.end) == (date(2026, 12, 24), date(2026, 12, 27))
 
 
-def test_description_without_page_content() -> None:
+def test_description_plain_text() -> None:
     props = schema_properties(DATA_SOURCE)
     config = {**detect_todo_mapping(props), "columns": ["ppl", "tags"]}
     page = row(note="Ta med stege")
     assert (
         calendar_description(page, config, tz=STOCKHOLM, schema=schema_by_id(props))
-        == "Ta med stege\n\n**Ansvarig:** Testa Testsson · **Taggar:** El"
+        == "Ta med stege\n\nAnsvarig: Testa Testsson · Taggar: El"
     )

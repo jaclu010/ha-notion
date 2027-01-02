@@ -14,9 +14,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
-from .const import CONF_EDITABLE, CONF_PROPERTY_META
+from .const import CONF_PROPERTY_META
 from .coordinator import NotionPageCoordinator
-from .entity import NotionEntity
+from .entity import NotionEntity, subentry_editable_keys
 from .properties import page_property_by_id
 from .services import write_properties
 
@@ -45,8 +45,12 @@ def setup_editable(
 
 
 def editable_keys(subentry: ConfigSubentry) -> Iterable[str]:
-    """Property ids shown as editable entities."""
-    return list(subentry.data.get(CONF_EDITABLE) or [])
+    """Property ids shown as editable entities.
+
+    Only types that have an editable entity count; a property of another type picked here by an
+    earlier version (multi-select, people) stays a read-only sensor.
+    """
+    return subentry_editable_keys(subentry.data)
 
 
 class NotionEditableEntity(NotionEntity[NotionPageCoordinator]):

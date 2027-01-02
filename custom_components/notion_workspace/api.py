@@ -21,7 +21,11 @@ _LOGGER = logging.getLogger(__name__)
 TokenGetter = Callable[[], Awaitable[str]]
 
 LOG_TRUNCATE = 2000
-RETRY_STATUSES = {429, 500, 502, 503, 504}
+RETRY_STATUSES = {409, 429, 500, 502, 503, 504}
+# Requests that create something are retried only when Notion says it did not process them
+# (rate limited); after a timeout or a 5xx the page may exist already, and a retry would
+# create it twice.
+UNSAFE_RETRY_STATUSES = {429}
 MAX_CHILDREN = 100
 MAX_USERS = 500
 
@@ -41,7 +45,7 @@ class NotionAuthError(NotionError):
 
 
 class NotionNotFound(NotionError):
-    """Object does not exist or is not shared with the token."""
+    """Object does not exist, is not shared with the token, or is restricted (403 restricted_resource)."""
 
 
 class NotionConnectionError(NotionError):
@@ -120,11 +124,13 @@ class NotionClient:
         *,
         body: dict[str, Any] | None = None,
         query: list[tuple[str, str]] | None = None,
+        idempotent: bool = True,
     ) -> dict[str, Any]:
         """Send a request and return the decoded JSON body.
 
         Query values are sent as given (Notion property ids are already
-        URL-encoded and must not be encoded twice).
+        URL-encoded and must not be encoded twice). A request that is not
+        `idempotent` (creating a page, appending blocks) is only retried on 429.
         """
         url = f"{NOTION_API_BASE}{path}"
         if query:
@@ -156,7 +162,7 @@ class NotionClient:
             except (aiohttp.ClientError, TimeoutError) as err:
                 self._record(method, path, None, started, attempt, str(err))
                 _LOGGER.debug("%s %s failed (attempt %s): %s", method, path, attempt, err)
-                if attempt <= self._max_retries:
+                if idempotent and attempt <= self._max_retries:
                     await asyncio.sleep(min(2**attempt, 10))
                     continue
                 raise NotionConnectionError(f"Error talking to Notion: {err}") from err
@@ -175,7 +181,8 @@ class NotionClient:
             except ValueError:
                 data = {"message": text}
 
-            if status in RETRY_STATUSES and attempt <= self._max_retries:
+            retry_statuses = RETRY_STATUSES if idempotent else UNSAFE_RETRY_STATUSES
+            if status in retry_statuses and attempt <= self._max_retries:
                 try:
                     delay = float(retry_after) if retry_after else float(2**attempt)
                 except ValueError:
@@ -220,7 +227,7 @@ class NotionClient:
         _LOGGER.debug("%s", message)
         if status == 401 or code == "unauthorized":
             return NotionAuthError(message, status=status, code=code)
-        if status == 404 or code == "object_not_found":
+        if status == 404 or code in ("object_not_found", "restricted_resource"):
             return NotionNotFound(message, status=status, code=code)
         return NotionError(message, status=status, code=code)
 
@@ -380,12 +387,13 @@ class NotionClient:
         if children:
             # Notion takes at most 100 blocks in one request; the rest are appended.
             body["children"] = children[:MAX_CHILDREN]
-        page = await self.request("POST", "/pages", body=body)
+        page = await self.request("POST", "/pages", body=body, idempotent=False)
         for index in range(MAX_CHILDREN, len(children or []), MAX_CHILDREN):
             await self.request(
                 "PATCH",
                 f"/blocks/{page['id']}/children",
                 body={"children": (children or [])[index : index + MAX_CHILDREN]},
+                idempotent=False,
             )
         return page
 

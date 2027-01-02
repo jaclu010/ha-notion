@@ -412,6 +412,12 @@
     },
     "calendar_failed": {
       "message": "Could not read the calendar from Notion: {error}"
+    },
+    "inaccessible": {
+      "message": "{name} can't be read in Notion (deleted, in the trash or no longer shared)."
+    },
+    "update_failed": {
+      "message": "Could not update {name} from Notion: {error}"
     }
   },
   "selector": {
@@ -421,6 +427,16 @@
         "overdue": "Overdue (before today)",
         "no_date": "Has no date"
       }
+    }
+  },
+  "issues": {
+    "inaccessible_database": {
+      "title": "Notion database {name} can't be read",
+      "description": "Home Assistant can no longer read the Notion database **{name}**. It may have been deleted or moved to the trash, or it is no longer shared with the integration (or the view it uses was removed).\n\nIn Notion, restore the database or share it again with your integration (*•••* → *Connections*). The entities of {name} stay unavailable until then, and this message goes away by itself once the database can be read again. If you don't need it any more, delete the database under the Notion Workspace entry."
+    },
+    "inaccessible_page": {
+      "title": "Notion page {name} can't be read",
+      "description": "Home Assistant can no longer read the Notion page **{name}**. It may have been deleted or moved to the trash, or it is no longer shared with the integration.\n\nIn Notion, restore the page or share it again with your integration (*•••* → *Connections*). The entities of {name} stay unavailable until then, and this message goes away by itself once the page can be read again. If you don't need it any more, delete the page under the Notion Workspace entry."
     }
   },
   "services": {

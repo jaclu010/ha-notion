@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
 from homeassistant.components.event import EventEntity
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
@@ -11,6 +13,9 @@ from . import NotionConfigEntry
 from .const import EVENT_TYPES
 from .coordinator import DatabaseData, NotionDatabaseCoordinator
 from .entity import NotionEntity
+
+# Read-only entities of a coordinator: no limit on parallel updates.
+PARALLEL_UPDATES = 0
 
 
 async def async_setup_entry(
@@ -31,7 +36,7 @@ class NotionChangesEvent(NotionEntity[NotionDatabaseCoordinator], EventEntity):
     """Fires for each change found between two refreshes (never on the first one)."""
 
     _attr_translation_key = "changes"
-    _attr_event_types = list(EVENT_TYPES)
+    _attr_event_types: ClassVar[list[str]] = list(EVENT_TYPES)
 
     def __init__(self, coordinator: NotionDatabaseCoordinator, subentry: ConfigSubentry) -> None:
         """Initialize the event entity."""

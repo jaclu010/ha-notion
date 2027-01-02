@@ -35,12 +35,17 @@ WRITABLE_TYPES = frozenset(
 )
 # Text-like types shown as a text entity on pages.
 TEXT_TYPES = frozenset({"title", "rich_text", "url", "email", "phone_number"})
+# Page property types that have an editable entity (select, number, switch, date/datetime, text).
+# multi_select and people are writable with the set_property action only.
+EDITABLE_ENTITY_TYPES = TEXT_TYPES | {"select", "status", "number", "checkbox", "date"}
 
 ME = "me"
 TRUE_STRINGS = frozenset({"true", "on", "yes", "1", "checked", "ja", "sant"})
 FALSE_STRINGS = frozenset({"false", "off", "no", "0", "unchecked", "nej", "falskt", ""})
 
-_UUID_RE = re.compile(r"([0-9a-f]{8})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{12})", re.I)
+_UUID_RE = re.compile(
+    r"([0-9a-f]{8})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{4})-?([0-9a-f]{12})", re.IGNORECASE
+)
 
 
 class WriteError(ValueError):
@@ -159,7 +164,7 @@ def _date_value(prop: SchemaProperty, value: Any, tz: tzinfo | None) -> str:
         try:
             if len(text) == 10:
                 return date.fromisoformat(text).isoformat()
-            parsed = datetime.fromisoformat(text.replace("Z", "+00:00"))
+            parsed = datetime.fromisoformat(text)
         except ValueError as err:
             raise WriteError(
                 "invalid_value", property=prop.name, value=value, expected="YYYY-MM-DD or ISO datetime"

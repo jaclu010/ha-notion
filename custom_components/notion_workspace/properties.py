@@ -34,13 +34,6 @@ UNSUPPORTED_TYPES = frozenset({"button", "verification", "place", "location"})
 CHECKED = "✅"
 UNCHECKED = "⬜"
 
-META_LABELS = {
-    META_CREATED_TIME: "Created",
-    META_LAST_EDITED_TIME: "Last edited",
-    META_CREATED_BY: "Created by",
-    META_LAST_EDITED_BY: "Last edited by",
-}
-
 
 @dataclass(slots=True)
 class PropertyValue:
@@ -59,7 +52,7 @@ def parse_notion_date(value: str | None, tz: tzinfo | None = None) -> date | dat
         return None
     if len(value) == 10:
         return date.fromisoformat(value)
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    parsed = datetime.fromisoformat(value)
     if parsed.tzinfo is None:
         parsed = parsed.replace(tzinfo=UTC)
     return parsed.astimezone(tz) if tz else parsed
@@ -76,7 +69,7 @@ def format_date(value: date | datetime | None, tz: tzinfo | None = None) -> str:
     return value.isoformat()
 
 
-def format_number(value: float | int | None, number_format: str | None = None) -> str:
+def format_number(value: float | None, number_format: str | None = None) -> str:
     """Format a number for display."""
     if value is None:
         return ""
@@ -85,7 +78,7 @@ def format_number(value: float | int | None, number_format: str | None = None) -
     return _trim(value)
 
 
-def _trim(value: float | int) -> str:
+def _trim(value: float) -> str:
     if isinstance(value, float) and value.is_integer():
         return str(int(value))
     if isinstance(value, float):
@@ -311,22 +304,30 @@ def page_property_by_id(page: Mapping[str, Any], prop_id: str) -> tuple[str, Map
     return None
 
 
-def property_names(page: Mapping[str, Any]) -> dict[str, str]:
-    """Map property id -> current name for a page."""
-    return {prop["id"]: name for name, prop in (page.get("properties") or {}).items() if "id" in prop}
-
-
 # Writing
 
 
 def rich_text_payload(text: str) -> list[dict[str, Any]]:
-    """Build a rich text array, split into Notion's 2000 character chunks."""
+    """Build a rich text array, split into Notion's 2000 character chunks.
+
+    Notion counts characters as UTF-16 code units (an emoji is two), so a chunk is cut by that
+    measure and never in the middle of a character.
+    """
     if not text:
         return []
-    return [
-        {"type": "text", "text": {"content": text[i : i + RICH_TEXT_CHUNK]}}
-        for i in range(0, len(text), RICH_TEXT_CHUNK)
-    ]
+    chunks: list[str] = []
+    current: list[str] = []
+    units = 0
+    for char in text:
+        size = 2 if ord(char) > 0xFFFF else 1
+        if units + size > RICH_TEXT_CHUNK:
+            chunks.append("".join(current))
+            current, units = [], 0
+        current.append(char)
+        units += size
+    if current:
+        chunks.append("".join(current))
+    return [{"type": "text", "text": {"content": chunk}} for chunk in chunks]
 
 
 def date_payload(value: date | datetime | None) -> dict[str, Any]:
@@ -334,28 +335,3 @@ def date_payload(value: date | datetime | None) -> dict[str, Any]:
     if value is None:
         return {"date": None}
     return {"date": {"start": value.isoformat()}}
-
-
-def write_value(ptype: str, value: Any) -> dict[str, Any]:
-    """Build a property value payload for writable property types."""
-    if ptype == "title":
-        return {"title": rich_text_payload(str(value or ""))}
-    if ptype == "rich_text":
-        return {"rich_text": rich_text_payload(str(value or ""))}
-    if ptype == "checkbox":
-        return {"checkbox": bool(value)}
-    if ptype == "number":
-        return {"number": None if value in (None, "") else float(value)}
-    if ptype in ("select", "status"):
-        return {ptype: None if not value else {"name": str(value)}}
-    if ptype == "multi_select":
-        items = value if isinstance(value, list) else [v.strip() for v in str(value or "").split(",")]
-        return {"multi_select": [{"name": item} for item in items if item]}
-    if ptype == "date":
-        return date_payload(value)
-    if ptype in ("url", "email", "phone_number"):
-        return {ptype: value or None}
-    if ptype == "people":
-        ids = value if isinstance(value, list) else [value]
-        return {"people": [{"id": user_id} for user_id in ids if user_id]}
-    raise ValueError(f"Property type {ptype} is not writable")

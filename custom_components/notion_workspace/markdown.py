@@ -72,21 +72,29 @@ LINK_TAGS = {"page": "📄", "database": "🗂️", "folder": "📁"}
 _ATTR_RE = re.compile(r'([\w-]+)\??="([^"]*)"')
 _TRAILING_ATTRS_RE = re.compile(r'\s*\{(?:\s*[\w-]+\??="[^"]*")+\s*\}\s*$')
 _TOGGLE_RE = re.compile(r'toggle\??="true"')
-_OPEN_TAG_RE = re.compile(r'^<([a-z][\w-]*)((?:\s+[\w-]+\??="[^"]*")*)\s*(/?)>(.*)$', re.S)
+_OPEN_TAG_RE = re.compile(r'^<([a-z][\w-]*)((?:\s+[\w-]+\??="[^"]*")*)\s*(/?)>(.*)$', re.DOTALL)
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.*)$")
 _LIST_RE = re.compile(r"^([-*+]|\d+[.)])\s+(.*)$")
-_SPAN_RE = re.compile(r"<span\b[^>]*>(.*?)</span>", re.S)
+_SPAN_RE = re.compile(r"<span\b[^>]*>(.*?)</span>", re.DOTALL)
 _MENTION_LINK_RE = re.compile(
-    r'<mention-(page|database|data-source|agent)\s+url="([^"]*)"[^>]*?>(.*?)</mention-\1>', re.S
+    r'<mention-(page|database|data-source|agent)\s+url="([^"]*)"[^>]*?>(.*?)</mention-\1>', re.DOTALL
 )
 _MENTION_LINK_SELF_RE = re.compile(r'<mention-(page|database|data-source|agent)\s+url="([^"]*)"[^>]*/>')
-_MENTION_USER_RE = re.compile(r"<mention-user\b[^>]*>(.*?)</mention-user>", re.S)
+_MENTION_USER_RE = re.compile(r"<mention-user\b[^>]*>(.*?)</mention-user>", re.DOTALL)
 _MENTION_USER_SELF_RE = re.compile(r"<mention-user\b[^>]*/>")
 _MENTION_DATE_RE = re.compile(r"<mention-date\b([^>]*)/>")
 _CITATION_RE = re.compile(r"\[\^([^\]]+)\]")
 _INLINE_MATH_RE = re.compile(r"\$`([^`]*)`\$")
 _ANY_TAG_RE = re.compile(r"</?([a-z][\w-]*)\b[^>]*?/?>")
-_EXPIRING_RE = re.compile(r"prod-files-secure|secure\.notion-static\.com|X-Amz-|file\.notion\.so", re.I)
+# Attributes kept on allowed HTML tags; everything else (event handlers, styles) is dropped.
+SAFE_ATTRIBUTES = frozenset(
+    {"href", "src", "alt", "title", "open", "colspan", "rowspan", "icon", "alert-type"}
+)
+_TAG_ATTR_RE = re.compile(r"""([\w-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?""")
+_TAG_PARTS_RE = re.compile(r"^<(/?)([a-z][\w-]*)\b(.*?)(/?)>$", re.DOTALL)
+_EXPIRING_RE = re.compile(
+    r"prod-files-secure|secure\.notion-static\.com|X-Amz-|file\.notion\.so", re.IGNORECASE
+)
 
 
 @dataclass(slots=True)
@@ -208,7 +216,7 @@ class _Renderer:
     def _sweep_tag(self, match: re.Match[str]) -> str:
         name = match.group(1)
         if name in ALLOWED_HTML:
-            return match.group(0)
+            return _safe_tag(match.group(0))
         self.unknown.add(name)
         return ""
 
@@ -416,9 +424,9 @@ class _Renderer:
         rows = [
             [
                 self.inline(cell.strip()).replace("|", "\\|")
-                for cell in re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", row, re.S)
+                for cell in re.findall(r"<t[dh]\b[^>]*>(.*?)</t[dh]>", row, re.DOTALL)
             ]
-            for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", raw, re.S)
+            for row in re.findall(r"<tr\b[^>]*>(.*?)</tr>", raw, re.DOTALL)
         ]
         rows = [row for row in rows if row]
         if not rows:
@@ -428,6 +436,35 @@ class _Renderer:
         lines = ["| " + " | ".join(rows[0]) + " |", "|" + "|".join("---" for _ in range(width)) + "|"]
         lines += ["| " + " | ".join(row) + " |" for row in rows[1:]]
         return lines
+
+
+def _safe_url(value: str) -> bool:
+    return value.strip().lower().startswith(("http://", "https://", "mailto:", "#"))
+
+
+def _safe_tag(tag: str) -> str:
+    """An allowed HTML tag with only safe attributes, and links only to http(s), mailto or anchors.
+
+    Page content comes from anyone who can edit the Notion page; Home Assistant's frontend
+    sanitizes markdown too, this keeps what the integration hands over harmless on its own.
+    """
+    parts = _TAG_PARTS_RE.match(tag)
+    if not parts:
+        return ""
+    closing, name, attr_text, self_closing = parts.groups()
+    if closing:
+        return f"</{name}>"
+    kept = []
+    for attr, double, single, bare in _TAG_ATTR_RE.findall(attr_text):
+        attr = attr.lower()
+        value = double or single or bare
+        if attr not in SAFE_ATTRIBUTES:
+            continue
+        if attr in ("href", "src") and not _safe_url(value):
+            continue
+        kept.append(f'{attr}="{value.replace(chr(34), "&quot;")}"' if value else attr)
+    inner = "".join(f" {a}" for a in kept)
+    return f"<{name}{inner}{' /' if self_closing else ''}>"
 
 
 def convert_markdown(text: str) -> MarkdownResult:

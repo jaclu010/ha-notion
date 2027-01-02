@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Any
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -41,6 +42,7 @@ from .const import (
     MARKDOWN_EDIT_GRACE_SECONDS,
     MARKDOWN_FILE_REFRESH_SECONDS,
     SCHEMA_REFRESH_SECONDS,
+    SUBENTRY_DATABASE,
 )
 from .filters import combine_filters, filter_conditions, row_matches
 from .mapping import (
@@ -87,8 +89,29 @@ def _as_datetimes(start: date | datetime, end: date | datetime, tz: Any) -> tupl
     return conv(start), conv(end)
 
 
+DOCS_TROUBLESHOOTING_URL = "https://github.com/jaclu010/ha-notion/blob/main/README.md#troubleshooting"
+
+
+INACCESSIBLE_PREFIX = "inaccessible_"
+
+
+def inaccessible_issue_id(subentry_id: str) -> str:
+    """Repair issue id for a database or page Notion no longer lets us read."""
+    return f"{INACCESSIBLE_PREFIX}{subentry_id}"
+
+
+def _in_trash(obj: dict[str, Any]) -> bool:
+    """True for a page or data source moved to the trash in Notion (it can still be read)."""
+    return bool(obj.get("in_trash") or obj.get("archived"))
+
+
 class _NotionCoordinator[T](DataUpdateCoordinator[T]):
-    """Shared error handling."""
+    """Shared error handling.
+
+    A database or page that is deleted, moved to the trash, no longer shared or restricted
+    raises a repair issue; its entities go unavailable until access returns, which clears the
+    issue. Auth failures start reauth instead.
+    """
 
     config_entry: NotionConfigEntry
 
@@ -113,13 +136,39 @@ class _NotionCoordinator[T](DataUpdateCoordinator[T]):
 
     async def _async_update_data(self) -> T:
         try:
-            return await self._fetch()
+            data = await self._fetch()
         except NotionAuthError as err:
             raise ConfigEntryAuthFailed(str(err)) from err
         except NotionNotFound as err:
-            raise UpdateFailed(f"{self.subentry.title}: not found in Notion or no access ({err})") from err
+            self._raise_issue()
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="inaccessible",
+                translation_placeholders={"name": self.subentry.title},
+            ) from err
         except NotionError as err:
-            raise UpdateFailed(f"{self.subentry.title}: {err}") from err
+            raise UpdateFailed(
+                translation_domain=DOMAIN,
+                translation_key="update_failed",
+                translation_placeholders={"name": self.subentry.title, "error": str(err)},
+            ) from err
+        ir.async_delete_issue(self.hass, DOMAIN, inaccessible_issue_id(self.subentry.subentry_id))
+        return data
+
+    def _raise_issue(self) -> None:
+        is_database = self.subentry.subentry_type == SUBENTRY_DATABASE
+        ir.async_create_issue(
+            self.hass,
+            DOMAIN,
+            inaccessible_issue_id(self.subentry.subentry_id),
+            is_fixable=False,
+            is_persistent=False,
+            severity=ir.IssueSeverity.WARNING,
+            learn_more_url=DOCS_TROUBLESHOOTING_URL,
+            translation_key="inaccessible_database" if is_database else "inaccessible_page",
+            translation_placeholders={"name": self.subentry.title},
+            data={"entry_id": self.config_entry.entry_id, "subentry_id": self.subentry.subentry_id},
+        )
 
     async def _fetch(self) -> T:
         raise NotImplementedError
@@ -214,7 +263,10 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
     async def _fetch(self) -> DatabaseData:
         monotonic = time.monotonic()
         if self._data_source is None or monotonic - self._data_source_at > SCHEMA_REFRESH_SECONDS:
-            self._data_source = await self.client.retrieve_data_source(self.data_source_id)
+            data_source = await self.client.retrieve_data_source(self.data_source_id)
+            if _in_trash(data_source):
+                raise NotionNotFound("The database is in the trash")
+            self._data_source = data_source
             self._data_source_at = monotonic
             _LOGGER.debug(
                 "%s: schema loaded (%s properties)",
@@ -237,10 +289,10 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
                     truncate(self._view.get("sorts")),
                 )
             base = self._view.get("filter")
-            sorts = self._view.get("sorts") or default_sorts(self.config)
+            sorts = self._view.get("sorts") or default_sorts(self.config, props)
         else:
             base = build_filter(self.config, props, now)
-            sorts = default_sorts(self.config)
+            sorts = default_sorts(self.config, props)
 
         conditions = self._filter_conditions(props)
         filter_ = combine_filters(base, conditions)
@@ -257,9 +309,12 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
             self.data_source_id,
             filter_=filter_,
             sorts=sorts,
-            filter_properties=filter_property_ids(self.config),
+            filter_properties=filter_property_ids(self.config, props),
         )
-        if client_side:
+        # Only page objects with an id (defensive: a malformed or unexpected result is skipped).
+        rows = [row for row in rows if row.get("object", "page") == "page" and row.get("id")]
+        if client_side or conditions:
+            # Also after a server-side filter: its date conditions are a day wider (DST/time zones).
             rows = [row for row in rows if self._row_matches(row, props)]
         rows = self._merge_recent_writes(rows)
         visible = drop_old_completed(rows, self.config, now)
@@ -368,7 +423,9 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
                 rows.append(page)
                 continue
             current = rows[by_id[page_id]]
-            if (current.get("last_edited_time") or "") < (page.get("last_edited_time") or ""):
+            # last_edited_time is rounded to the minute: on a tie the written copy wins, so a query
+            # that started before the write does not undo it on screen (for RECENT_WRITE_SECONDS).
+            if (current.get("last_edited_time") or "") <= (page.get("last_edited_time") or ""):
                 _LOGGER.debug(
                     "%s: query returned stale row %s, using written copy", self.subentry.title, page_id
                 )
@@ -429,16 +486,21 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
         prop_id = self.config.get(CONF_CALENDAR_PROPERTY)
         if not prop_id or self._data_source is None:
             return [], {}
+        props = schema_properties(self._data_source)
+        if prop_id not in schema_by_id(props):
+            # The date property was deleted in Notion: an empty calendar, not a failing query.
+            return [], {}
         key = (start.isoformat(), end.isoformat())
         monotonic = time.monotonic()
         cached = self._calendar_cache.get(key)
         if cached and monotonic - cached[0] < CALENDAR_CACHE_SECONDS:
             return cached[1], cached[2]
 
-        props = schema_properties(self._data_source)
         tz = dt_util.get_default_time_zone()
         first = (start.astimezone(tz).date() - timedelta(days=CALENDAR_RANGE_LOOKBACK_DAYS)).isoformat()
-        last = end.astimezone(tz).date().isoformat()
+        # One day more after the window: Notion may compare a timed value by its UTC date, which for
+        # time zones west of UTC can be the day after the local one.
+        last = (end.astimezone(tz).date() + timedelta(days=1)).isoformat()
         window = [
             {"property": prop_id, "date": {"on_or_after": first}},
             {"property": prop_id, "date": {"on_or_before": last}},
@@ -453,9 +515,9 @@ class NotionDatabaseCoordinator(_NotionCoordinator[DatabaseData]):
             self.data_source_id,
             filter_=filter_,
             sorts=[{"property": prop_id, "direction": "ascending"}],
-            filter_properties=filter_property_ids(self.config),
+            filter_properties=filter_property_ids(self.config, props),
         )
-        if client_side:
+        if client_side or conditions:
             rows = [row for row in rows if self._row_matches(row, props)]
         kept = []
         for row in rows:
@@ -553,6 +615,8 @@ class NotionPageCoordinator(_NotionCoordinator[PageData]):
 
     async def _fetch(self) -> PageData:
         page = await self.client.retrieve_page(self.page_id)
+        if _in_trash(page):
+            raise NotionNotFound("The page is in the trash")
         parent = page.get("parent") or {}
         monotonic = time.monotonic()
         if parent.get("type") == "data_source_id" and (

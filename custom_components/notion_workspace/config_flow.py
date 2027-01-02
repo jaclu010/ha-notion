@@ -111,7 +111,7 @@ from .mapping import (
     status_options,
 )
 from .properties import UNSUPPORTED_TYPES, describe_page_properties
-from .writing import WRITABLE_TYPES
+from .writing import EDITABLE_ENTITY_TYPES
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -565,11 +565,11 @@ def page_defaults(context: PageContext, existing: Mapping[str, Any] | None) -> d
 
 
 def editable_keys(context: PageContext) -> set[str]:
-    """Properties of a page that can be edited from HA."""
+    """Properties of a page that can be shown as an editable entity."""
     return {
         k
         for k, d in context.described.items()
-        if not k.startswith(META_PREFIX) and d["type"] in WRITABLE_TYPES
+        if not k.startswith(META_PREFIX) and d["type"] in EDITABLE_ENTITY_TYPES
     }
 
 

@@ -13,11 +13,11 @@ set_property:
       selector:
         text:
     value:
-      example: "Pågår"
+      example: "In progress"
       selector:
         object:
     properties:
-      example: '{"Status": "Pågår", "Förfaller": "2026-12-24"}'
+      example: '{"Status": "In progress", "Due": "2026-12-24"}'
       selector:
         object:
     create_options:
@@ -36,11 +36,11 @@ create_item:
         text:
     title:
       required: true
-      example: "Byt filter i fläkten"
+      example: "Replace the fan filter"
       selector:
         text:
     properties:
-      example: '{"Ansvarig": "me", "Förfaller": "2026-12-24"}'
+      example: '{"Assignee": "me", "Due": "2026-12-24"}'
       selector:
         object:
     content:

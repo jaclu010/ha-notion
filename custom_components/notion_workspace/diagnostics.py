@@ -8,10 +8,20 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import NotionConfigEntry
-from .const import CONF_API_TOKEN, CONF_DEBUG, DEFAULT_DEBUG
+from .const import CONF_API_TOKEN, CONF_DEBUG, CONF_WORKSPACE_NAME, DEFAULT_DEBUG
 from .coordinator import NotionDatabaseCoordinator
 
-TO_REDACT = {CONF_API_TOKEN, "token", "access_token", "refresh_token", "email"}
+# Tokens, and what identifies a person (the token owner's name and email, the workspace name).
+TO_REDACT = {
+    CONF_API_TOKEN,
+    "token",
+    "access_token",
+    "refresh_token",
+    "email",
+    "name",
+    "avatar_url",
+    CONF_WORKSPACE_NAME,
+}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: NotionConfigEntry) -> dict[str, Any]:

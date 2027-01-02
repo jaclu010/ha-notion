@@ -2,12 +2,63 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
+from typing import Any
+
 from homeassistant.config_entries import ConfigSubentry
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import CONF_DATABASE_ID, CONF_PAGE_ID, DOMAIN, SUBENTRY_DATABASE
+from .const import (
+    CONF_CALENDAR_PROPERTY,
+    CONF_DATABASE_ID,
+    CONF_EDITABLE,
+    CONF_PAGE_ID,
+    CONF_PROPERTIES,
+    CONF_PROPERTY_META,
+    CONF_SHOW_MARKDOWN,
+    CONF_TODO_ENABLED,
+    DOMAIN,
+    SUBENTRY_DATABASE,
+)
 from .coordinator import NotionDatabaseCoordinator, NotionPageCoordinator
+from .writing import EDITABLE_ENTITY_TYPES
+
+
+def subentry_editable_keys(data: Mapping[str, Any]) -> list[str]:
+    """Page property ids shown as editable entities (types without an editable entity excluded)."""
+    meta = data.get(CONF_PROPERTY_META) or {}
+    return [
+        key
+        for key in data.get(CONF_EDITABLE) or []
+        if key in meta and meta[key].get("type") in EDITABLE_ENTITY_TYPES
+    ]
+
+
+def expected_unique_ids(subentry: ConfigSubentry) -> set[str]:
+    """Unique ids of the entities a subentry's current settings create.
+
+    Used at setup to remove entities left behind by earlier settings (for example a property
+    that is no longer selected, or a calendar that was turned off).
+    """
+    sid = subentry.subentry_id
+    data = subentry.data
+    if subentry.subentry_type == SUBENTRY_DATABASE:
+        keys = {"table", "changes"}
+        if data.get(CONF_TODO_ENABLED):
+            keys.add("todo")
+        if data.get(CONF_CALENDAR_PROPERTY):
+            keys.add("calendar")
+        return {f"{sid}_{key}" for key in keys}
+    meta = data.get(CONF_PROPERTY_META) or {}
+    editable = subentry_editable_keys(data)
+    ids = {f"{sid}_edit_{key}" for key in editable}
+    ids |= {
+        f"{sid}_prop_{key}" for key in data.get(CONF_PROPERTIES) or [] if key in meta and key not in editable
+    }
+    if data.get(CONF_SHOW_MARKDOWN, True):
+        ids.add(f"{sid}_content")
+    return ids
 
 
 def notion_url(object_id: str | None) -> str | None:

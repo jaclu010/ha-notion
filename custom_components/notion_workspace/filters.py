@@ -37,6 +37,8 @@ DATE_MODES = (DATE_NEXT_DAYS, DATE_OVERDUE, DATE_NO_DATE)
 DEFAULT_DATE_DAYS = 7
 
 ME = "me"
+# Extra day asked for on each side of a date condition (see filter_conditions).
+DATE_MARGIN = timedelta(days=1)
 # Notion allows compound filters nested at most two levels deep.
 MAX_FILTER_DEPTH = 2
 
@@ -75,7 +77,11 @@ def filter_conditions(
     today: date,
     me_id: str | None,
 ) -> list[dict[str, Any]]:
-    """The filter as a list of Notion conditions to AND together (each a leaf or an "or")."""
+    """The filter as a list of Notion conditions to AND together (each a leaf or an "or").
+
+    Date conditions are a little wider than the filter (see DATE_MARGIN): apply row_matches()
+    to the result for the exact filter.
+    """
     config = normalize_filter(filter_config)
     by_id = schema_by_id(props)
     conditions: list[dict[str, Any]] = []
@@ -107,12 +113,16 @@ def filter_conditions(
         prop = by_id.get(date_part["property"])
         if prop is not None and prop.type == "date":
             prop_id = prop.id
+            # Notion compares dates with a time in its own way (UTC or the value's zone), Home
+            # Assistant in its local time zone: the query asks for one day more on each side and
+            # row_matches() then keeps the exact local days (DATE_MARGIN).
+            first = today - DATE_MARGIN
             if date_part["mode"] == DATE_NEXT_DAYS:
-                until = today + timedelta(days=max(0, date_part.get("days", DEFAULT_DATE_DAYS)))
-                conditions.append({"property": prop_id, "date": {"on_or_after": today.isoformat()}})
+                until = today + timedelta(days=max(0, date_part.get("days", DEFAULT_DATE_DAYS))) + DATE_MARGIN
+                conditions.append({"property": prop_id, "date": {"on_or_after": first.isoformat()}})
                 conditions.append({"property": prop_id, "date": {"on_or_before": until.isoformat()}})
             elif date_part["mode"] == DATE_OVERDUE:
-                conditions.append({"property": prop_id, "date": {"before": today.isoformat()}})
+                conditions.append({"property": prop_id, "date": {"on_or_before": today.isoformat()}})
             else:
                 conditions.append({"property": prop_id, "date": {"is_empty": True}})
     return conditions
@@ -199,12 +209,15 @@ def row_matches(
             if mode == DATE_NO_DATE:
                 if day is not None:
                     return False
-            elif day is None:
-                return False
-            elif mode == DATE_OVERDUE and not day < today:
-                return False
-            elif mode == DATE_NEXT_DAYS and not (
-                today <= day <= today + timedelta(days=date_part.get("days", DEFAULT_DATE_DAYS))
+            elif (
+                day is None
+                or (mode == DATE_OVERDUE and not day < today)
+                or (
+                    mode == DATE_NEXT_DAYS
+                    and not today
+                    <= day
+                    <= today + timedelta(days=max(0, date_part.get("days", DEFAULT_DATE_DAYS)))
+                )
             ):
                 return False
     return True

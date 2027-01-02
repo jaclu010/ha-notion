@@ -412,6 +412,12 @@
     },
     "calendar_failed": {
       "message": "Kunde inte läsa kalendern från Notion: {error}"
+    },
+    "inaccessible": {
+      "message": "{name} går inte att läsa i Notion (borttagen, i papperskorgen eller inte längre delad)."
+    },
+    "update_failed": {
+      "message": "Kunde inte uppdatera {name} från Notion: {error}"
     }
   },
   "selector": {
@@ -421,6 +427,16 @@
         "overdue": "Försenad (före i dag)",
         "no_date": "Saknar datum"
       }
+    }
+  },
+  "issues": {
+    "inaccessible_database": {
+      "title": "Notion-databasen {name} går inte att läsa",
+      "description": "Home Assistant kan inte längre läsa Notion-databasen **{name}**. Den kan ha tagits bort eller flyttats till papperskorgen, eller så delas den inte längre med integrationen (eller så har vyn den använder tagits bort).\n\nÅterställ databasen i Notion eller dela den igen med din integration (*•••* → *Connections*). Entiteterna för {name} är otillgängliga tills dess, och meddelandet försvinner av sig självt när databasen går att läsa igen. Behöver du den inte längre kan du ta bort databasen under Notion Workspace-posten."
+    },
+    "inaccessible_page": {
+      "title": "Notion-sidan {name} går inte att läsa",
+      "description": "Home Assistant kan inte längre läsa Notion-sidan **{name}**. Den kan ha tagits bort eller flyttats till papperskorgen, eller så delas den inte längre med integrationen.\n\nÅterställ sidan i Notion eller dela den igen med din integration (*•••* → *Connections*). Entiteterna för {name} är otillgängliga tills dess, och meddelandet försvinner av sig självt när sidan går att läsa igen. Behöver du den inte längre kan du ta bort sidan under Notion Workspace-posten."
     }
   },
   "services": {

@@ -80,15 +80,16 @@ def test_conditions_for_every_kind() -> None:
             ]
         },
         {"property": "cb", "checkbox": {"equals": True}},
-        {"property": "due%3F", "date": {"on_or_after": "2026-12-26"}},
-        {"property": "due%3F", "date": {"on_or_before": "2027-01-02"}},
+        # One day wider on each side; row_matches keeps the exact local days.
+        {"property": "due%3F", "date": {"on_or_after": "2026-12-25"}},
+        {"property": "due%3F", "date": {"on_or_before": "2027-01-03"}},
     ]
 
 
 def test_date_modes_and_missing_properties() -> None:
     overdue = {"date": {"property": "due%3F", "mode": "overdue"}}
     assert filter_conditions(overdue, PROPS, today=TODAY, me_id=None) == [
-        {"property": "due%3F", "date": {"before": "2026-12-26"}}
+        {"property": "due%3F", "date": {"on_or_before": "2026-12-26"}}
     ]
     no_date = {"date": {"property": "due%3F", "mode": "no_date"}}
     assert filter_conditions(no_date, PROPS, today=TODAY, me_id=None) == [
@@ -194,3 +195,23 @@ def test_filter_properties_are_fetched() -> None:
     }
     ids = filter_property_ids(config)
     assert {"ppl", "ct", "due%3F"} <= set(ids)
+
+
+def test_timed_values_near_midnight_use_local_days() -> None:
+    """00:30 in Stockholm is the previous day in UTC: the (wider) server filter includes it and the
+    local check decides; 23:30 local yesterday is overdue, not due today."""
+    from zoneinfo import ZoneInfo
+
+    tz = ZoneInfo("Europe/Stockholm")
+    kwargs = {"today": TODAY, "me_id": None, "tz": tz}
+    next_days = {"date": {"property": "due%3F", "mode": "next_days", "days": 0}}
+    overdue = {"date": {"property": "due%3F", "mode": "overdue"}}
+    just_after_midnight = row(due="2026-12-25T23:30:00.000Z")  # 00:30 on the 26th locally
+    assert row_matches(just_after_midnight, next_days, PROPS, **kwargs)
+    assert not row_matches(just_after_midnight, overdue, PROPS, **kwargs)
+    late_yesterday = row(due="2026-12-25T22:30:00.000Z")  # 23:30 on the 25th locally
+    assert not row_matches(late_yesterday, next_days, PROPS, **kwargs)
+    assert row_matches(late_yesterday, overdue, PROPS, **kwargs)
+    # The server-side conditions cover both (in UTC days).
+    conditions = filter_conditions(next_days, PROPS, today=TODAY, me_id=None)
+    assert conditions[0]["date"]["on_or_after"] <= "2026-12-25"

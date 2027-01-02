@@ -12,7 +12,6 @@ from pytest_homeassistant_custom_component.test_util.aiohttp import AiohttpClien
 
 from custom_components.notion_workspace.const import CONF_DEBUG, CONF_SHOW_CONTENT, NOTION_API_BASE
 from custom_components.notion_workspace.coordinator import NotionDatabaseCoordinator
-from custom_components.notion_workspace.mapping import CONTENT_SEPARATOR
 from tests.fixtures import OPT_DONE, OPT_NOT_STARTED, ROW_ID_1, USER_ID, row
 from tests.ha.common import mock_entry, mock_notion
 
@@ -112,7 +111,7 @@ async def test_row_content(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
     assert (
         description == "**Ansvarig:** Testa Testsson · **Taggar:** El"
     )  # v0.2.2: no content in the todo list
-    assert CONTENT_SEPARATOR not in description
+    assert "---" not in description
 
     # Unchanged rows are not fetched again.
     coordinator = next(

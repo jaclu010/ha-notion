@@ -144,3 +144,17 @@ def test_meeting_notes_drop_transcript() -> None:
 
 def test_quote_with_children() -> None:
     assert md("> Citat\n\tFortsättning") == "> Citat\n> Fortsättning"
+
+
+def test_html_attributes_are_sanitized() -> None:
+    """1.0: allowed tags keep only safe attributes; script links and event handlers are dropped."""
+    result = convert_markdown(
+        'Text <a href="javascript:alert(1)" onclick="x()">länk</a> '
+        '<img src="https://example.com/a.png" onerror="alert(1)" alt="bild"> '
+        '<span style="color:red">röd</span> <b>fet</b>'
+    )
+    assert "javascript" not in result.markdown
+    assert "onclick" not in result.markdown and "onerror" not in result.markdown
+    assert '<img src="https://example.com/a.png" alt="bild">' in result.markdown
+    assert "<a>länk</a>" in result.markdown
+    assert "<b>fet</b>" in result.markdown

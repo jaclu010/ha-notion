@@ -23,7 +23,7 @@ from .const import (
     SERVICE_SET_PROPERTY,
 )
 from .coordinator import NotionDatabaseCoordinator, NotionPageCoordinator
-from .mapping import SchemaProperty, schema_by_id, schema_properties, strip_generated, todo_fields
+from .mapping import SchemaProperty, schema_by_id, schema_properties, strip_column_line, todo_fields
 from .properties import rich_text_payload
 from .writing import (
     WriteContext,
@@ -203,9 +203,12 @@ def apply_written_page(hass: HomeAssistant, page: dict[str, Any]) -> None:
     parent = (page.get("parent") or {}).get("data_source_id")
     for entry in hass.config_entries.async_loaded_entries(DOMAIN):
         for coordinator in _runtime(entry).coordinators.values():
-            if isinstance(coordinator, NotionDatabaseCoordinator) and coordinator.data_source_id == parent:
-                coordinator.apply_written_page(page)
-            elif isinstance(coordinator, NotionPageCoordinator) and coordinator.page_id == page.get("id"):
+            if (
+                isinstance(coordinator, NotionDatabaseCoordinator)
+                and coordinator.data_source_id == parent
+                or isinstance(coordinator, NotionPageCoordinator)
+                and coordinator.page_id == page.get("id")
+            ):
                 coordinator.apply_written_page(page)
 
 
@@ -257,7 +260,7 @@ def _strip_generated_description(
         user_names=data.user_names,
         schema=schema_by_id(props),
     )
-    text = strip_generated(str(values[key] or ""), old)
+    text = strip_column_line(str(values[key] or ""), old.column_line)
     payload[desc_id] = properties_payload(props, {desc_id: text})[desc_id]
 
 

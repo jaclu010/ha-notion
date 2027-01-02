@@ -21,7 +21,6 @@ from custom_components.notion_workspace.properties import (
     convert_meta,
     rich_text_payload,
     user_ids,
-    write_value,
 )
 from tests.fixtures import USER_ID, rich, row
 
@@ -136,12 +135,9 @@ def test_rich_text_chunks() -> None:
     assert rich_text_payload("") == []
 
 
-def test_write_values() -> None:
-    assert write_value("status", "Klar") == {"status": {"name": "Klar"}}
-    assert write_value("select", "") == {"select": None}
-    assert write_value("multi_select", "a, b") == {"multi_select": [{"name": "a"}, {"name": "b"}]}
-    assert write_value("date", date(2026, 1, 2)) == {"date": {"start": "2026-01-02"}}
-    assert write_value("date", None) == {"date": None}
-    assert write_value("number", "4") == {"number": 4.0}
-    with pytest.raises(ValueError):
-        write_value("formula", 1)
+def test_rich_text_chunks_count_utf16_units() -> None:
+    """1.0: Notion's 2000 character limit counts an emoji as two; chunks never split a character."""
+    chunks = rich_text_payload("🔧" * 1500)
+    assert [len(c["text"]["content"]) for c in chunks] == [1000, 500]
+    assert "".join(c["text"]["content"] for c in chunks) == "🔧" * 1500
+    assert [len(c["text"]["content"]) for c in rich_text_payload("a" * 4001)] == [2000, 2000, 1]
