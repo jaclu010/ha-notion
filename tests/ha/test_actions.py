@@ -71,9 +71,9 @@ async def test_set_property_on_row_by_uid(hass: HomeAssistant, aioclient_mock: A
     }
     # The response is shown right away.
     result = await hass.services.async_call(
-        TODO_DOMAIN, "get_items", {"entity_id": "todo.hemmafix"}, blocking=True, return_response=True
+        TODO_DOMAIN, "get_items", {"entity_id": "todo.household"}, blocking=True, return_response=True
     )
-    assert result["todo.hemmafix"]["items"][0]["due"] == "2026-12-24"
+    assert result["todo.household"]["items"][0]["due"] == "2026-12-24"
 
 
 async def test_set_property_description_strips_generated_line(
@@ -86,7 +86,7 @@ async def test_set_property_description_strips_generated_line(
         DOMAIN,
         "set_property",
         {
-            "entity_id": "todo.hemmafix",
+            "entity_id": "todo.household",
             "item": ROW_ID_1,
             "property": "Anteckningar",
             "value": "Ny text\n\n**Ansvarig:** Testa Testsson · **Taggar:** El",
@@ -107,12 +107,12 @@ async def test_set_property_description_strips_generated_line(
         ({"item": ROW_ID_1, "property": "Kostnad", "value": "mycket"}, "invalid_value"),
         ({"item": ROW_ID_1, "property": "Ansvarig", "value": "Okänd Person"}, "unknown_user"),
         ({"item": ROW_ID_1}, "no_property"),
-        ({"entity_id": "todo.hemmafix", "property": "Status", "value": "Klar"}, "item_required"),
+        ({"entity_id": "todo.household", "property": "Status", "value": "Klar"}, "item_required"),
         ({"property": "Status", "value": "Klar"}, "item_required"),
         ({"item": "inget id", "property": "Status", "value": "Klar"}, "invalid_item"),
         (
             {
-                "entity_id": "sensor.husets_manual_content",
+                "entity_id": "sensor.house_manual_content",
                 "item": ROW_ID_1,
                 "property": "title",
                 "value": "x",
@@ -163,18 +163,18 @@ async def test_set_property_on_page_subentry(
 ) -> None:
     await _setup(hass, aioclient_mock)
     renamed = clone(PAGE)
-    renamed["properties"]["title"]["title"] = rich("Husets manual v2")
+    renamed["properties"]["title"]["title"] = rich("House manual v2")
     aioclient_mock.patch(f"{NOTION_API_BASE}/pages/{PAGE_ID}", json=renamed)
     await hass.services.async_call(
         DOMAIN,
         "set_property",
-        {"entity_id": "sensor.husets_manual_content", "property": "title", "value": "Husets manual v2"},
+        {"entity_id": "sensor.house_manual_content", "property": "title", "value": "House manual v2"},
         blocking=True,
     )
     assert _patches(aioclient_mock)[0][2]["properties"]["title"]["title"][0]["text"]["content"] == (
-        "Husets manual v2"
+        "House manual v2"
     )
-    assert hass.states.get("sensor.husets_manual_content").attributes["title"] == "Husets manual v2"
+    assert hass.states.get("sensor.house_manual_content").attributes["title"] == "House manual v2"
 
 
 async def test_create_item(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
@@ -186,7 +186,7 @@ async def test_create_item(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
         DOMAIN,
         "create_item",
         {
-            "entity_id": "todo.hemmafix",
+            "entity_id": "todo.household",
             "title": "Rensa hängrännan",
             "properties": {"Ansvarig": "me", "Förfaller": "2026-12-28", "Status": "Pågår"},
             "content": "## Steg\n- Stege\n- Hink",
@@ -205,7 +205,7 @@ async def test_create_item(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
         "st%3A1": {"status": {"name": "Pågår"}},
     }
     assert [b["type"] for b in body["children"]] == ["heading_2", "bulleted_list_item", "bulleted_list_item"]
-    assert hass.states.get("todo.hemmafix").state == "2"
+    assert hass.states.get("todo.household").state == "2"
 
 
 async def test_create_item_by_database_and_errors(
@@ -218,15 +218,15 @@ async def test_create_item_by_database_and_errors(
         DOMAIN, "create_item", {"database": subentry_id, "title": "Ny"}, blocking=True
     )
     await hass.services.async_call(
-        DOMAIN, "create_item", {"database": "Hemmafix", "title": "Ny"}, blocking=True
+        DOMAIN, "create_item", {"database": "Household", "title": "Ny"}, blocking=True
     )
 
     for data, key in [
         ({"database": "Okänd", "title": "x"}, "database_not_found"),
         ({"title": "x"}, "database_required"),
-        ({"entity_id": "sensor.husets_manual_content", "title": "x"}, "not_a_database"),
-        ({"database": "Hemmafix", "title": "x", "properties": {"Uppgift": "y"}}, "duplicate_property"),
-        ({"database": "Hemmafix", "title": "x", "properties": {"Taggar": ["Måla"]}}, "unknown_option"),
+        ({"entity_id": "sensor.house_manual_content", "title": "x"}, "not_a_database"),
+        ({"database": "Household", "title": "x", "properties": {"Uppgift": "y"}}, "duplicate_property"),
+        ({"database": "Household", "title": "x", "properties": {"Taggar": ["Måla"]}}, "unknown_option"),
     ]:
         with pytest.raises(ServiceValidationError) as err:
             await hass.services.async_call(DOMAIN, "create_item", data, blocking=True)
@@ -236,7 +236,7 @@ async def test_create_item_by_database_and_errors(
     await hass.services.async_call(
         DOMAIN,
         "create_item",
-        {"database": "Hemmafix", "title": "x", "properties": {"Taggar": ["Måla"]}, "create_options": True},
+        {"database": "Household", "title": "x", "properties": {"Taggar": ["Måla"]}, "create_options": True},
         blocking=True,
     )
     posts = [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/pages")]

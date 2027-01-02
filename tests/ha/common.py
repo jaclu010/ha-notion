@@ -100,13 +100,13 @@ def mock_entry(database: dict[str, Any] | None = None, **kwargs: Any) -> MockCon
             ConfigSubentryData(
                 data=database_data,
                 subentry_type=SUBENTRY_DATABASE,
-                title="Hemmafix",
+                title="Household",
                 unique_id=subentry_unique_id(database_data) if minor_version >= 3 else DATA_SOURCE_ID,
             ),
             ConfigSubentryData(
                 data=page_subentry_data(),
                 subentry_type=SUBENTRY_PAGE,
-                title="Husets manual",
+                title="House manual",
                 unique_id=PAGE_ID,
             ),
         ],

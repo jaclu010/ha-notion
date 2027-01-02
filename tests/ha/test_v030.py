@@ -88,7 +88,7 @@ async def test_events_on_changes(hass: HomeAssistant, aioclient_mock: AiohttpCli
     mock_notion(aioclient_mock)
     entry = await _start(hass, mock_entry())
     events = async_capture_events(hass, EVENT_ITEM)
-    state = hass.states.get("event.hemmafix_changes")
+    state = hass.states.get("event.household_changes")
     assert state.state == "unknown"  # the first refresh is only the baseline
     assert state.attributes["event_types"] == [
         "item_added",
@@ -118,11 +118,11 @@ async def test_events_on_changes(hass: HomeAssistant, aioclient_mock: AiohttpCli
     assert data["changed_properties"] == ["Status", "Förfaller", "Ansvarig"]
     assert data["added_assignees"] == ["Prova Provsson"]
     assert data["due"] == "2026-12-24"
-    assert data["subentry_title"] == "Hemmafix"
+    assert data["subentry_title"] == "Household"
     assert data["subentry_id"] == coordinator.subentry.subentry_id
     assert data["config_entry_id"] == entry.entry_id
 
-    state = hass.states.get("event.hemmafix_changes")
+    state = hass.states.get("event.household_changes")
     assert state.attributes["event_type"] == "item_added"
     assert state.attributes["title"] == "Rensa hängrännan"
 
@@ -139,7 +139,7 @@ async def test_events_on_changes(hass: HomeAssistant, aioclient_mock: AiohttpCli
     ]
     assert events[1].data["changed_properties"] == ["Förfaller", "Ansvarig"]
     assert events[1].data["removed_assignees"] == ["Prova Provsson"]
-    assert hass.states.get("event.hemmafix_changes").attributes["event_type"] == "item_removed"
+    assert hass.states.get("event.household_changes").attributes["event_type"] == "item_removed"
 
 
 async def test_bulk_change_and_no_events_after_reload(
@@ -155,7 +155,7 @@ async def test_bulk_change_and_no_events_after_reload(
     assert events[0].data["type"] == "bulk_change"
     assert events[0].data["count"] == 26  # 25 added, 1 removed
     assert events[0].data["counts"] == {"item_added": 25, "item_removed": 1}
-    assert hass.states.get("event.hemmafix_changes").attributes["count"] == 26
+    assert hass.states.get("event.household_changes").attributes["count"] == 26
 
     # A reload takes a new baseline.
     events.clear()
@@ -176,7 +176,7 @@ async def test_write_from_ha_fires_on_next_refresh(
     await hass.services.async_call(
         "todo",
         "update_item",
-        {"entity_id": "todo.hemmafix", "item": ROW_ID_1, "status": "completed"},
+        {"entity_id": "todo.household", "item": ROW_ID_1, "status": "completed"},
         blocking=True,
     )
     assert events == []  # the optimistic update does not fire
@@ -204,13 +204,13 @@ def _two_lists() -> MockConfigEntry:
             ConfigSubentryData(
                 data=mine,
                 subentry_type=SUBENTRY_DATABASE,
-                title="Hemmafix",
+                title="Household",
                 unique_id=subentry_unique_id(mine),
             ),
             ConfigSubentryData(
                 data=theirs,
                 subentry_type=SUBENTRY_DATABASE,
-                title="Hemmafix Prova",
+                title="Household Prova",
                 unique_id=subentry_unique_id(theirs),
             ),
         ],
@@ -222,8 +222,8 @@ async def test_two_subentries_for_one_database(
 ) -> None:
     mock_notion(aioclient_mock)
     entry = await _start(hass, _two_lists())
-    assert hass.states.get("todo.hemmafix") is not None
-    assert hass.states.get("todo.hemmafix_prova") is not None
+    assert hass.states.get("todo.household") is not None
+    assert hass.states.get("todo.household_prova") is not None
     filters = [q["filter"] for q in _queries(aioclient_mock)]
     assert len(filters) == 2
     mine = next(f for f in filters if {"property": "ppl", "people": {"contains": USER_ID}} in f["and"])
@@ -232,7 +232,7 @@ async def test_two_subentries_for_one_database(
     theirs = next(f for f in filters if f is not mine)
     assert {"property": "ppl", "people": {"contains": USER_ID_2}} in theirs["and"]
     assert any("on_or_before" in (c.get("date") or {}) for c in theirs["and"])
-    assert {_database(entry, "Hemmafix").filter_mode, _database(entry, "Hemmafix Prova").filter_mode} == {
+    assert {_database(entry, "Household").filter_mode, _database(entry, "Household Prova").filter_mode} == {
         "server"
     }
 
@@ -244,14 +244,14 @@ async def test_created_row_only_added_to_matching_list(
     await _start(hass, _two_lists())
     # The mock answers every query with the same row; it is not assigned to Prova, so the
     # local check (applied after the server filter since 1.0) keeps it out of that list.
-    assert hass.states.get("todo.hemmafix_prova").state == "0"
+    assert hass.states.get("todo.household_prova").state == "0"
     mine = row(ROW_ID_2, title="Min")  # assigned to USER_ID ("me"), not overdue
     aioclient_mock.post(f"{NOTION_API_BASE}/pages", json=mine)
     await hass.services.async_call(
-        "todo", "add_item", {"entity_id": "todo.hemmafix", "item": "Min"}, blocking=True
+        "todo", "add_item", {"entity_id": "todo.household", "item": "Min"}, blocking=True
     )
-    assert hass.states.get("todo.hemmafix").state == "2"
-    assert hass.states.get("todo.hemmafix_prova").state == "0"
+    assert hass.states.get("todo.household").state == "2"
+    assert hass.states.get("todo.household_prova").state == "0"
 
 
 async def test_view_filter_too_deep_falls_back_to_client_side(
@@ -308,7 +308,7 @@ async def test_add_same_database_with_filter(
         return await hass.config_entries.subentries.async_configure(
             result["flow_id"],
             {
-                "name": "Hemmafix Prova",
+                "name": "Household Prova",
                 "columns": [],
                 "todo": {"todo_enabled": False, "completed_days": 1},
                 "filter": filter_section,
@@ -330,13 +330,13 @@ async def test_add_same_database_with_filter(
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
-    added = next(s for s in entry.subentries.values() if s.title == "Hemmafix Prova")
+    added = next(s for s in entry.subentries.values() if s.title == "Household Prova")
     assert added.data[CONF_FILTER] == {
         "people": {"ppl": [USER_ID_2]},
         "date": {"property": "due%3F", "mode": "next_days", "days": 14},
     }
     assert added.unique_id == subentry_unique_id(added.data)
-    assert hass.states.get("todo.hemmafix") is not None
+    assert hass.states.get("todo.household") is not None
 
 
 # Migration 1.2 -> 1.3
@@ -366,7 +366,7 @@ async def test_migration_to_1_3_keeps_entities(
         f"{database.subentry_id}_table",
         config_entry=entry,
         config_subentry_id=database.subentry_id,
-        suggested_object_id="hemmafix_table",
+        suggested_object_id="household_table",
     )
     await _start(hass, entry)
 
@@ -399,21 +399,21 @@ async def test_calendar(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
     }
     mock_notion(aioclient_mock, [row(), timed, ranged, row("44444444-4444-4444-8444-444444444444", due=None)])
     await _start(hass, mock_entry(database={CONF_CALENDAR_PROPERTY: "due%3F", "columns": ["ppl"]}))
-    assert hass.states.get("calendar.hemmafix_calendar") is not None
+    assert hass.states.get("calendar.household_calendar") is not None
     aioclient_mock.mock_calls.clear()
 
     result = await hass.services.async_call(
         "calendar",
         "get_events",
         {
-            "entity_id": "calendar.hemmafix_calendar",
+            "entity_id": "calendar.household_calendar",
             "start_date_time": "2026-10-19T00:00:00+02:00",
             "end_date_time": "2026-10-26T00:00:00+01:00",
         },
         blocking=True,
         return_response=True,
     )
-    events = result["calendar.hemmafix_calendar"]["events"]
+    events = result["calendar.household_calendar"]["events"]
     assert events == [
         {
             "start": "2026-10-20",
@@ -445,7 +445,7 @@ async def test_calendar(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
         "calendar",
         "get_events",
         {
-            "entity_id": "calendar.hemmafix_calendar",
+            "entity_id": "calendar.household_calendar",
             "start_date_time": "2026-10-19T00:00:00+02:00",
             "end_date_time": "2026-10-26T00:00:00+01:00",
         },
@@ -458,7 +458,7 @@ async def test_calendar(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
 async def test_no_calendar_by_default(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     mock_notion(aioclient_mock)
     await _start(hass, mock_entry())
-    assert hass.states.get("calendar.hemmafix_calendar") is None
+    assert hass.states.get("calendar.household_calendar") is None
 
 
 # Editable page properties
@@ -583,6 +583,6 @@ async def test_diagnostics_show_filter_and_events(
     entry = await _start(hass, _two_lists())
     diagnostics = await async_get_config_entry_diagnostics(hass, entry)
     assert "ntn_test" not in str(diagnostics)
-    info = next(v for v in diagnostics["subentries"].values() if v["title"] == "Hemmafix")
+    info = next(v for v in diagnostics["subentries"].values() if v["title"] == "Household")
     assert (info["filter_mode"], info["events_fired"], info["last_events"]) == ("server", 0, [])
     assert info["data"][CONF_FILTER] == {"people": {"ppl": ["me"]}}

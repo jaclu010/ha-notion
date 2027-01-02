@@ -26,7 +26,7 @@ def rich(text: str) -> list[dict[str, Any]]:
 DATA_SOURCE: dict[str, Any] = {
     "object": "data_source",
     "id": DATA_SOURCE_ID,
-    "title": rich("Hemmafix"),
+    "title": rich("Household"),
     "icon": {"type": "emoji", "emoji": "🔨"},
     "parent": {"type": "database_id", "database_id": DATABASE_ID},
     "properties": {
@@ -124,7 +124,7 @@ PAGE: dict[str, Any] = {
     "in_trash": False,
     "url": f"https://www.notion.so/{PAGE_ID.replace('-', '')}",
     "icon": {"type": "emoji", "emoji": "🏡"},
-    "properties": {"title": {"id": "title", "type": "title", "title": rich("Husets manual")}},
+    "properties": {"title": {"id": "title", "type": "title", "title": rich("House manual")}},
 }
 
 USER = {"object": "user", "id": USER_ID, "type": "person", "name": "Testa Testsson", "person": {}}

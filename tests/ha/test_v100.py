@@ -62,11 +62,11 @@ async def test_database_unshared_raises_repair_and_recovers(
     issue = issues.async_get_issue(DOMAIN, inaccessible_issue_id(database))
     assert issue is not None
     assert issue.translation_key == "inaccessible_database"
-    assert issue.translation_placeholders == {"name": "Hemmafix"}
-    assert hass.states.get("todo.hemmafix").state == STATE_UNAVAILABLE
-    assert hass.states.get("sensor.hemmafix_table").state == STATE_UNAVAILABLE
+    assert issue.translation_placeholders == {"name": "Household"}
+    assert hass.states.get("todo.household").state == STATE_UNAVAILABLE
+    assert hass.states.get("sensor.household_table").state == STATE_UNAVAILABLE
     # The page of the same entry is not affected, and no reauth is started.
-    assert hass.states.get("sensor.husets_manual_content").state != STATE_UNAVAILABLE
+    assert hass.states.get("sensor.house_manual_content").state != STATE_UNAVAILABLE
     assert not list(entry.async_get_active_flows(hass, {"reauth"}))
     assert coordinator.last_exception.translation_key == "inaccessible"
 
@@ -75,7 +75,7 @@ async def test_database_unshared_raises_repair_and_recovers(
     mock_notion(aioclient_mock)
     await _refresh(hass, entry, database)
     assert issues.async_get_issue(DOMAIN, inaccessible_issue_id(database)) is None
-    assert hass.states.get("todo.hemmafix").state != STATE_UNAVAILABLE
+    assert hass.states.get("todo.household").state != STATE_UNAVAILABLE
 
 
 async def test_restricted_page_raises_repair(
@@ -87,9 +87,9 @@ async def test_restricted_page_raises_repair(
     page = _subentry_id(entry, SUBENTRY_PAGE)
     issue = ir.async_get(hass).async_get_issue(DOMAIN, inaccessible_issue_id(page))
     assert issue is not None and issue.translation_key == "inaccessible_page"
-    assert hass.states.get("sensor.husets_manual_content").state == STATE_UNAVAILABLE
+    assert hass.states.get("sensor.house_manual_content").state == STATE_UNAVAILABLE
     # The database of the same entry still works.
-    assert hass.states.get("todo.hemmafix").state != STATE_UNAVAILABLE
+    assert hass.states.get("todo.household").state != STATE_UNAVAILABLE
 
 
 async def test_page_in_trash_raises_repair(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
@@ -99,7 +99,7 @@ async def test_page_in_trash_raises_repair(hass: HomeAssistant, aioclient_mock: 
     entry = await _start(hass, mock_entry())
     page = _subentry_id(entry, SUBENTRY_PAGE)
     assert ir.async_get(hass).async_get_issue(DOMAIN, inaccessible_issue_id(page)) is not None
-    assert hass.states.get("sensor.husets_manual_content").state == STATE_UNAVAILABLE
+    assert hass.states.get("sensor.house_manual_content").state == STATE_UNAVAILABLE
 
 
 async def test_database_in_trash_raises_repair(
@@ -112,7 +112,7 @@ async def test_database_in_trash_raises_repair(
     entry = await _start(hass, mock_entry())
     database = _subentry_id(entry, SUBENTRY_DATABASE)
     assert ir.async_get(hass).async_get_issue(DOMAIN, inaccessible_issue_id(database)) is not None
-    assert hass.states.get("todo.hemmafix").state == STATE_UNAVAILABLE
+    assert hass.states.get("todo.household").state == STATE_UNAVAILABLE
 
 
 async def test_other_errors_raise_no_repair(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
@@ -125,7 +125,7 @@ async def test_other_errors_raise_no_repair(hass: HomeAssistant, aioclient_mock:
     entry = await _start(hass, mock_entry())
     database = _subentry_id(entry, SUBENTRY_DATABASE)
     assert ir.async_get(hass).async_get_issue(DOMAIN, inaccessible_issue_id(database)) is None
-    assert hass.states.get("todo.hemmafix").state == STATE_UNAVAILABLE
+    assert hass.states.get("todo.household").state == STATE_UNAVAILABLE
 
 
 async def test_removing_subentry_removes_device_entities_and_issue(
@@ -149,7 +149,7 @@ async def test_removing_subentry_removes_device_entities_and_issue(
     ]
     # The reload after the removal cleans up the repair issue of the removed page.
     assert ir.async_get(hass).async_get_issue(DOMAIN, inaccessible_issue_id(page)) is None
-    assert hass.states.get("todo.hemmafix").state != STATE_UNAVAILABLE
+    assert hass.states.get("todo.household").state != STATE_UNAVAILABLE
 
 
 async def test_removing_entry_removes_issues(
@@ -193,8 +193,8 @@ async def test_stale_devices_and_entities_removed_at_setup(
     assert entities.async_get(old_property.entity_id) is None
     assert entities.async_get(old_calendar.entity_id) is None
     # Current entities stay.
-    assert hass.states.get("sensor.husets_manual_created_by") is not None
-    assert hass.states.get("todo.hemmafix") is not None
+    assert hass.states.get("sensor.house_manual_created_by") is not None
+    assert hass.states.get("todo.household") is not None
 
 
 async def test_multi_select_marked_editable_stays_a_sensor(
@@ -219,7 +219,7 @@ async def test_multi_select_marked_editable_stays_a_sensor(
     mock_notion(aioclient_mock)
     entry = _entry_with_page_data(mock_entry(), page_data)
     await _start(hass, entry)
-    assert hass.states.get("sensor.husets_manual_taggar").state == "El"
+    assert hass.states.get("sensor.house_manual_taggar").state == "El"
 
 
 def _entry_with_page_data(entry: MockConfigEntry, page_data: dict) -> MockConfigEntry:
@@ -259,7 +259,7 @@ async def test_deleted_due_and_calendar_property_keep_the_list_working(
     aioclient_mock.get(f"{NOTION_API_BASE}/data_sources/{DATA_SOURCE_ID}", json=source)
     mock_notion(aioclient_mock)
     entry = await _start(hass, mock_entry({"calendar_property": "due%3F"}))
-    assert hass.states.get("todo.hemmafix").state == "1"
+    assert hass.states.get("todo.household").state == "1"
     query = next(c for c in aioclient_mock.mock_calls if c[0] == "POST" and "/query" in str(c[1]))
     assert "due%3F" not in str(query[1])
     assert all(sort.get("property") != "due%3F" for sort in query[2].get("sorts", []))

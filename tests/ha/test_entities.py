@@ -32,18 +32,18 @@ async def test_setup_creates_entities(hass: HomeAssistant, aioclient_mock: Aioht
 
     entity_ids = {e.entity_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
     assert entity_ids == {
-        "todo.hemmafix",
-        "sensor.hemmafix_table",
-        "sensor.husets_manual_content",
-        "sensor.husets_manual_last_edited",
-        "sensor.husets_manual_created_by",
-        "event.hemmafix_changes",  # v0.3.0
+        "todo.household",
+        "sensor.household_table",
+        "sensor.house_manual_content",
+        "sensor.house_manual_last_edited",
+        "sensor.house_manual_created_by",
+        "event.household_changes",  # v0.3.0
     }
 
-    todo = hass.states.get("todo.hemmafix")
+    todo = hass.states.get("todo.household")
     assert todo.state == "1"
 
-    table = hass.states.get("sensor.hemmafix_table")
+    table = hass.states.get("sensor.household_table")
     assert table.state == "1"
     assert table.attributes["columns"] == ["Uppgift", "Ansvarig", "Taggar"]
     assert table.attributes["rows"][0]["cells"] == {"Ansvarig": "Testa Testsson", "Taggar": "El"}
@@ -54,12 +54,12 @@ async def test_setup_creates_entities(hass: HomeAssistant, aioclient_mock: Aioht
     assert query[2]["sorts"][0] == {"property": "due%3F", "direction": "ascending"}  # v0.2.1
     assert (table.attributes["rows"][0]["due"], table.attributes["rows"][0]["done"]) == ("2026-10-20", False)
 
-    content = hass.states.get("sensor.husets_manual_content")
+    content = hass.states.get("sensor.house_manual_content")
     assert content.state == "2026-10-11T09:15:00+00:00"
     assert content.attributes["markdown"] == "# Manual\n\n> 💡 Stäng av huvudkranen först"
-    assert content.attributes["title"] == "Husets manual"
+    assert content.attributes["title"] == "House manual"
 
-    assert hass.states.get("sensor.husets_manual_created_by").state == "Testa Testsson"
+    assert hass.states.get("sensor.house_manual_created_by").state == "Testa Testsson"
 
 
 async def test_todo_items_and_update(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
@@ -67,9 +67,9 @@ async def test_todo_items_and_update(hass: HomeAssistant, aioclient_mock: Aiohtt
     await _setup(hass, aioclient_mock)
 
     result = await hass.services.async_call(
-        TODO_DOMAIN, "get_items", {"entity_id": "todo.hemmafix"}, blocking=True, return_response=True
+        TODO_DOMAIN, "get_items", {"entity_id": "todo.household"}, blocking=True, return_response=True
     )
-    items = result["todo.hemmafix"]["items"]
+    items = result["todo.household"]["items"]
     assert items == [
         {
             "uid": ROW_ID_1,
@@ -86,12 +86,12 @@ async def test_todo_items_and_update(hass: HomeAssistant, aioclient_mock: Aiohtt
     await hass.services.async_call(
         TODO_DOMAIN,
         "update_item",
-        {"entity_id": "todo.hemmafix", "item": ROW_ID_1, "status": "completed"},
+        {"entity_id": "todo.household", "item": ROW_ID_1, "status": "completed"},
         blocking=True,
     )
     patch_calls = [c for c in aioclient_mock.mock_calls if c[0] == "PATCH"]
     assert patch_calls[-1][2] == {"properties": {"st%3A1": {"status": {"id": OPT_DONE}}}}
-    assert hass.states.get("todo.hemmafix").state == "0"
+    assert hass.states.get("todo.household").state == "0"
 
 
 async def test_row_content(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
@@ -99,15 +99,15 @@ async def test_row_content(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
     mock_notion(aioclient_mock)
     entry = await _setup(hass, aioclient_mock, database={CONF_SHOW_CONTENT: True})
 
-    table = hass.states.get("sensor.hemmafix_table")
+    table = hass.states.get("sensor.household_table")
     content = table.attributes["rows"][0]["content"]
     assert "## Steg" in content
     assert "Byt till **E27**" in content
 
     result = await hass.services.async_call(
-        TODO_DOMAIN, "get_items", {"entity_id": "todo.hemmafix"}, blocking=True, return_response=True
+        TODO_DOMAIN, "get_items", {"entity_id": "todo.household"}, blocking=True, return_response=True
     )
-    description = result["todo.hemmafix"]["items"][0]["description"]
+    description = result["todo.household"]["items"][0]["description"]
     assert (
         description == "**Ansvarig:** Testa Testsson · **Taggar:** El"
     )  # v0.2.2: no content in the todo list
@@ -129,7 +129,7 @@ async def test_row_content(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
     await hass.services.async_call(
         TODO_DOMAIN,
         "update_item",
-        {"entity_id": "todo.hemmafix", "item": ROW_ID_1, "status": "completed"},
+        {"entity_id": "todo.household", "item": ROW_ID_1, "status": "completed"},
         blocking=True,
     )
     patch_calls = [c for c in aioclient_mock.mock_calls if c[0] == "PATCH"]
@@ -142,7 +142,7 @@ async def test_todo_create(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
     created = row("44444444-4444-4444-8444-444444444449", title="Köp glödlampor", due=None)
     aioclient_mock.post(f"{NOTION_API_BASE}/pages", json=created)
     await hass.services.async_call(
-        TODO_DOMAIN, "add_item", {"entity_id": "todo.hemmafix", "item": "Köp glödlampor"}, blocking=True
+        TODO_DOMAIN, "add_item", {"entity_id": "todo.household", "item": "Köp glödlampor"}, blocking=True
     )
     post = [c for c in aioclient_mock.mock_calls if c[0] == "POST" and str(c[1]).endswith("/pages")][-1]
     assert post[2]["parent"] == {
@@ -151,13 +151,13 @@ async def test_todo_create(hass: HomeAssistant, aioclient_mock: AiohttpClientMoc
     }
     assert post[2]["properties"]["st%3A1"] == {"status": {"id": OPT_NOT_STARTED}}
     assert post[2]["properties"]["ppl"] == {"people": [{"id": USER_ID}]}
-    assert hass.states.get("todo.hemmafix").state == "2"
+    assert hass.states.get("todo.household").state == "2"
 
 
 async def test_todo_has_no_delete(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     mock_notion(aioclient_mock)
     await _setup(hass, aioclient_mock)
-    features = hass.states.get("todo.hemmafix").attributes["supported_features"]
+    features = hass.states.get("todo.household").attributes["supported_features"]
     assert not features & 2  # DELETE_TODO_ITEM
 
 
@@ -227,5 +227,5 @@ async def test_failing_page_does_not_block_database(
     aioclient_mock.get(f"{NOTION_API_BASE}/pages/{PAGE_ID}", status=404, json={"code": "object_not_found"})
     entry = await _setup(hass, aioclient_mock)
     assert entry.state is ConfigEntryState.LOADED
-    assert hass.states.get("todo.hemmafix").state == "1"
-    assert hass.states.get("sensor.husets_manual_content").state == "unavailable"
+    assert hass.states.get("todo.household").state == "1"
+    assert hass.states.get("sensor.house_manual_content").state == "unavailable"

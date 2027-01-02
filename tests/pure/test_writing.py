@@ -118,7 +118,7 @@ def test_dates() -> None:
     assert property_payload(due, "2026-07-01T08:00:00Z", ctx) == {
         "date": {"start": "2026-07-01T08:00:00+00:00"}
     }
-    assert property_payload(due, datetime(2026, 7, 1, 8, 0), ctx) == {
+    assert property_payload(due, datetime(2026, 7, 1, 8, 0), ctx) == {  # noqa: DTZ001 (naive on purpose)
         "date": {"start": "2026-07-01T08:00:00+02:00"}
     }
     assert property_payload(due, {"start": "2026-12-24", "end": "2026-12-26"}, ctx) == {

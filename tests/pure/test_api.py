@@ -109,8 +109,8 @@ async def test_query_paginates_and_keeps_encoded_ids(client_factory) -> None:
 
 
 def test_titles_and_icons() -> None:
-    assert object_title(DATA_SOURCE) == "Hemmafix"
-    assert object_title(PAGE) == "Husets manual"
+    assert object_title(DATA_SOURCE) == "Household"
+    assert object_title(PAGE) == "House manual"
     assert object_icon(PAGE) == "🏡"
     assert object_icon(row()) == ""
 

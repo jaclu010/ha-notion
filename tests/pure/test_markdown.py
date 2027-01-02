@@ -92,11 +92,11 @@ def test_inline_mentions_spans_and_dates() -> None:
     text = (
         'Se <mention-page url="https://www.notion.so/x">Sidan</mention-page>, '
         '<span color="red">rött</span> och <span underline="true">understruket</span> '
-        'av <mention-user url="user://123">Jacob</mention-user> '
+        'av <mention-user url="user://123">Alex</mention-user> '
         '<mention-date start="2026-10-11" startTime="14:00" timeZone="Europe/Stockholm"/>'
     )
     assert md(text) == (
-        "Se [Sidan](https://www.notion.so/x), rött och understruket av @Jacob 2026-10-11 14:00"
+        "Se [Sidan](https://www.notion.so/x), rött och understruket av @Alex 2026-10-11 14:00"
     )
 
 

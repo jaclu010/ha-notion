@@ -279,7 +279,7 @@ async def test_reconfigure_database_subentry(
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
         {
-            "name": "Hemmafix",
+            "name": "Household",
             CONF_COLUMNS: ["cost"],
             "todo": {
                 CONF_TODO_ENABLED: True,
