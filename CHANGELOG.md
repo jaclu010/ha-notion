@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0 – 2027-01-02
+
+First stable version. [What 1.0 keeps stable](docs/stability.md): action fields, event data, entity ids and stored settings stay compatible within 1.x. No names changed for 1.0, so there is nothing to migrate.
+
+- **Repairs** when a database or page can't be read any more (moved to the trash, no longer shared, or restricted). Its entities become unavailable, and the repair goes away by itself when access returns. An expired token still asks you to sign in again.
+- Removing a database or page from the integration now also removes its device and entities. Leftover entities and devices from earlier settings are cleaned up at startup.
+- **Safer writes.** Creating a row is no longer retried after a server error or a timeout, which could add the same row twice. It is still retried when Notion asks to slow down.
+- A due date or calendar property that is deleted in Notion no longer makes the whole list fail. The list loses its sort, and the calendar is empty.
+- Date filters (*within the next days*, *overdue*) and the calendar no longer miss rows near midnight or in time zones west of UTC.
+- Only property types with an editable entity can be marked editable on a page. Multi-select and people stay read-only sensors (use *Set property* to change them).
+- Calendar event descriptions are plain text instead of markdown.
+- The note on truncated long text is "…" instead of a Swedish sentence.
+- Long text with emoji is split correctly when written to Notion.
+- HTML in page content keeps only harmless attributes and links.
+- Checking an item just before a refresh no longer makes it flip back for a moment.
+- Diagnostics also hide workspace and people names.
+- New README with screenshots, and new docs: [features](docs/features.md), [reference](docs/reference.md), [actions](docs/actions.md), [events](docs/events.md).
+- Stays on Notion API version 2026-03-11 (see [reference](docs/reference.md#notion-api-version)).
+
 ## 0.3.1 – 2026-12-29
 
 - The *Set property* action's description no longer contains `{start, end}`, which Home Assistant reads as a translation placeholder (the hassfest check failed on 0.3.0).

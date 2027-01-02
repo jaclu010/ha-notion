@@ -1,12 +1,29 @@
 # Notion Workspace for Home Assistant
 
-Show Notion in Home Assistant:
+Your Notion databases and pages in Home Assistant: task lists you can check off from the dashboard, a calendar of due dates, page content in a markdown card, and automations that react when something changes in Notion.
 
-- **Databases** as **todo lists with two-way sync** (check an item in HA and the status changes in Notion, and the other way around) and as a **table sensor** with the columns you pick.
-- **Pages** as **markdown** (for the Markdown card) and their **properties as sensors** (created by, dates, status, numbers, checkboxes …).
-- Everything is picked **in the Home Assistant UI**. With a personal access token you never have to share pages with an integration inside Notion.
+<p>
+  <img src="docs/images/todo-list.png" alt="A Notion database as a todo list" width="32%">
+  <img src="docs/images/calendar.png" alt="Due dates in a calendar" width="32%">
+  <img src="docs/images/page-content.png" alt="A Notion page in a markdown card" width="32%">
+</p>
 
-> For troubleshooting, turn on **debug mode** under *Settings → Devices & services → Notion Workspace → Configure*. It logs every Notion API call, sync differences and writes.
+*The screenshots show an invented demo workspace.*
+
+## Features
+
+- **Two-way todo lists.** Check off, add, rename or reschedule an item in Home Assistant and the row changes in Notion; change it in Notion and the list follows.
+- **Table sensor** per database with the columns you pick, ready for a markdown card or templates.
+- **Calendar** of a date property, such as due dates.
+- **Pages** as markdown, with their properties as sensors or as **editable** select, number, switch, date and text entities.
+- **Change events** when rows are added, completed, reopened, removed or changed, including who was assigned.
+- **Actions** to create rows and change any property from automations.
+- **Filters** per database (status, person, checkbox, due within days, overdue), or reuse a Notion view. Add the same database twice to get one list per person.
+- **Set up entirely in the UI.** With a personal access token you don't have to share pages with an integration inside Notion.
+- **Repairs** tell you when a database or page can no longer be read; the entities come back by themselves when access returns.
+- Nothing is ever deleted or archived in Notion from Home Assistant.
+
+See [docs/features.md](docs/features.md) for the full list and its limits.
 
 ## Installation
 
@@ -14,208 +31,47 @@ Requires Home Assistant 2026.9 or newer.
 
 ### Marketplace (Home Assistant 2026.11 or newer)
 
-1. *Settings → Marketplace →* **Add from link**, enter `jaclu010/ha-notion` and select **Add**. The first time, Home Assistant asks you to connect GitHub.
-2. Install **Notion Workspace**. A first install loads without a restart.
-3. *Settings → Devices & services → Add integration → Notion Workspace*.
+1. *Settings → Marketplace →* **Add from link**, enter `jaclu010/ha-notion` and select **Add**.
+2. Install **Notion Workspace**.
 
-Installed earlier through HACS? The Marketplace takes the install over when you upgrade to 2026.11, so there is nothing to do.
+On 2026.9 and 2026.10, add the same repository in HACS as a custom repository of type *Integration* and restart.
 
-### HACS (Home Assistant 2026.9 and 2026.10)
+### Manual
 
-1. HACS → ⋮ → *Custom repositories* → add `https://github.com/jaclu010/ha-notion` as type *Integration*.
-2. Install **Notion Workspace** and restart Home Assistant.
-3. *Settings → Devices & services → Add integration → Notion Workspace*.
+Copy `custom_components/notion_workspace` from the [latest release](https://github.com/jaclu010/ha-notion/releases/latest) into `config/custom_components/` and restart Home Assistant.
 
-## Signing in
+## Setup
 
-### Personal access token (recommended)
+1. Create a **personal access token** at [notion.so/developers/tokens](https://www.notion.so/developers/tokens). It acts as you, so everything you can open in Notion can be picked.
+2. *Settings → Devices & services → Add integration →* **Notion Workspace**, and paste the token.
+3. Pick the **databases** you want.
+4. Pick **pages** (type a word and submit to search).
+5. For each database, choose the columns, the todo list fields (done status, due date, description) and optionally a calendar and a filter.
 
-Create a token at [notion.so/developers/tokens](https://www.notion.so/developers/tokens) (capability *Notion API*). The token acts as you, so every page and database you can open is listed in Home Assistant. Tokens expire (at most after one year). Home Assistant then asks for a new one.
+<img src="docs/images/config-flow.png" alt="Picking databases during setup" width="480">
 
-On the Free plan only workspace owners can create tokens. On Business/Enterprise an admin may have to allow it.
+Add more later with **Add database** and **Add page** on the integration page. Internal integration secrets and OAuth work too: see [Signing in](docs/reference.md#signing-in).
 
-### Internal integration secret
+## What you get
 
-A secret from an internal integration (`notion.so/profile/integrations`) also works in the same field. Only pages and databases shared with that integration (*••• → Connections*) are listed.
-
-### OAuth (public integration)
-
-1. Create a **public** integration in Notion with the redirect URI `https://my.home-assistant.io/redirect/oauth`.
-2. In Home Assistant: *Settings → Devices & services → ⋮ → Application credentials → Add*, choose Notion Workspace and paste the OAuth client id and secret.
-3. Add the integration and pick *Sign in with Notion*. Notion asks which pages to share.
-
-## Setup flow
-
-1. Pick the **databases** to add.
-2. Pick **pages**. The list shows recently edited pages. Type a search term and submit to find more, including database rows.
-3. Settings per database:
-   - **Notion view**: reuse the filter and sort order of a view, for example "My tasks".
-   - **Extra columns**: shown under each todo item and in the table sensor.
-   - **Show page content**: fetches each row's page content as markdown into the table sensor's rows (`content`), for dashboards, for example a popup per row. It is not shown in the todo list. It is fetched only for new or changed rows, for the first 50 visible rows, each cut to 6000 characters.
-   - **Todo list**: done property (status or checkbox), which status values mean *done*, the value used when un-checking, due date, description, "assign new items to me", and for how many days done items stay visible.
-   - **Calendar**: a date property shown as a calendar entity (off by default). See [Calendar](#calendar).
-   - **Filter**: only rows that match (see [Filters](#filters)).
-4. Settings per page: show content as markdown, which properties become entities, and which of them are **editable** (see [Editing fields](#editing-fields)).
-
-Add or change databases and pages later with **Add database** / **Add page** and the ⋮ menu on each entry on the integration page.
-
-Deleting items is not supported from Home Assistant on purpose. Items are only created, edited and checked off (also with the actions below).
-
-## Entities
-
-| Entity | State | Attributes |
+| For | Entity | Shows |
 |---|---|---|
-| `todo.<database>` | number of open items | items with summary, status, due date and description (+ extra columns) |
-| `sensor.<database>_table` | number of rows | `columns`, `rows` (per row: `id`, `url`, `title`, `cells`, `values`; `due` and `done` with the todo list; `content` with "Show page content"), `markdown` (GFM table) |
-| `sensor.<page>_content` | last edited time | `markdown`, `title`, `url`, `truncated` |
-| `sensor.<page>_<property>` | property value | `notion_type`, plus lists, user ids, end dates, `full_text` for long text |
-| `binary_sensor.<page>_<property>` | checkbox | |
-| `event.<database>_changes` | time of the last change | `event_type` and the change (see [Events](#events)) |
-| `calendar.<database>_calendar` | on during an event | the current or next event (with **Calendar** set) |
-| `select` / `number` / `switch` / `date` / `datetime` / `text` `.<page>_<property>` | property value | editable page properties (see [Editing fields](#editing-fields)) |
+| Each database | `todo.household` | the rows as a todo list (state: open items) |
+| | `sensor.household_table` | the rows and columns (state: row count; `markdown` attribute) |
+| | `event.household_changes` | the last change in Notion |
+| | `calendar.household_calendar` | rows on a date property (optional) |
+| Each page | `sensor.house_manual_content` | the page as markdown |
+| | `sensor.…` / `binary_sensor.…` | the properties you picked |
+| | `select.…`, `number.…`, `switch.…`, `date.…`, `datetime.…`, `text.…` | the properties you marked editable |
 
-Large attributes (`markdown`, `rows`) are not stored in the recorder.
+<p>
+  <img src="docs/images/table.png" alt="A database as a table" width="48%">
+  <img src="docs/images/page-properties.png" alt="Editable page properties" width="48%">
+</p>
 
-## Dashboard examples
+## Examples
 
-Todo list:
-
-```yaml
-type: todo-list
-entity: todo.hemmafix
-```
-
-Database as a table:
-
-```yaml
-type: markdown
-content: "{{ state_attr('sensor.hemmafix_table', 'markdown') }}"
-```
-
-Page content:
-
-```yaml
-type: markdown
-title: "{{ state_attr('sensor.husets_manual_content', 'title') }}"
-content: "{{ state_attr('sensor.husets_manual_content', 'markdown') }}"
-```
-
-Custom rendering of rows:
-
-```yaml
-type: markdown
-content: >
-  {% for row in state_attr('sensor.hemmafix_table', 'rows') %}
-  - [{{ row.title }}]({{ row.url }}) – {{ row.cells.get('Status', '') }}
-  {% endfor %}
-```
-
-Rows you can tap to read (needs "Show page content"). Each title opens its page content:
-
-```yaml
-type: markdown
-content: |
-  {% for row in state_attr('sensor.hemmafix_table', 'rows') %}
-  <details><summary>{{ row.title }}</summary>
-
-  {{ row.content or '*No content*' }}
-
-  </details>
-  {% endfor %}
-```
-
-## Editing fields
-
-### The `notion_workspace.set_property` action
-
-Changes one or more properties of a database row or a page, in one request.
-
-- **Which row**: `item` is the row's Notion page id (with or without dashes), the todo item's uid (the same id) or a Notion link. The row must belong to a database you added, or be a page you added; anything else is refused. Rows that the todo list doesn't show right now (filtered out, done long ago) are found too.
-- `entity_id` (optional): the todo list the row belongs to, or any entity of a page. For a page, `item` is not needed.
-- `property` + `value`, and/or `properties` (name → value) for several at once. Properties are given by name or id.
-
-| Type | Value |
-|---|---|
-| title, text, url, email, phone | a string (empty clears url/email/phone) |
-| number | a number (`12.5` or `"12,5"`); empty clears |
-| checkbox | `true`/`false` (also `on`/`off`, `yes`/`no`) |
-| select, status | the option name (case does not matter) |
-| multi-select | a list or a comma separated string |
-| date | `2026-12-24`, `2026-12-24T18:00` (taken in Home Assistant's time zone), `{start: …, end: …}`, or empty/`null` to clear |
-| people | a list of names (as shown in Notion), user ids or `me` (the user the token belongs to) |
-
-Formula, rollup, relation, files, created/edited time and by, unique id and button properties can't be changed; the action says so.
-
-**Select options**: an option name that does not exist is refused, with the list of options, so a typo does not add a new option. With `create_options: true`, select and multi-select values that are not options yet are sent anyway and Notion adds them. Status options are never created (Notion does not allow it).
-
-A description copied from a todo item includes the generated column line; it is stripped, as when editing the todo item.
-
-```yaml
-action: notion_workspace.set_property
-data:
-  item: "{{ trigger.event.data.id }}"
-  properties:
-    Status: Pågår
-    Förfaller: "{{ (now() + timedelta(days=7)).date() }}"
-    Ansvarig: me
-```
-
-```yaml
-action: notion_workspace.set_property
-data:
-  entity_id: todo.hemmafix
-  item: 44444444-4444-4444-8444-444444444441
-  property: Taggar
-  value: [El, VVS]
-```
-
-### Editable page properties
-
-In a page's settings, pick **Editable properties**. Each one becomes an entity you can change, instead of a read-only sensor: select (select and status), number (percent numbers as 0–100 %), switch (checkbox), date (date properties without a time), date and time (with a time), and text (text, url, email, phone; texts over 255 characters show as unknown with the whole text in `full_text`). Writes go to Notion right away. Setting a date replaces a date range with a single date.
-
-Database rows don't get entities per row (a database can have hundreds); use the action for them.
-
-## Creating rows
-
-The `notion_workspace.create_item` action creates a row with fields set. Target the database with `entity_id` (its todo list or another entity of it) or `database` (its name or id in the integration, or the data source id).
-
-- `title` (required), `properties` (as for `set_property`), `content` (page content as simple markdown: headings `#`–`###`, `-` and `1.` lists, `- [ ]` to-dos, `>` quotes, `---`, paragraphs; inline formatting is kept as text), `icon` (an emoji), `create_options`.
-- With `response_variable` it returns `id` and `url` of the new row.
-
-```yaml
-action: notion_workspace.create_item
-data:
-  entity_id: todo.hemmafix
-  title: Byt filter i fläkten
-  icon: 🔧
-  properties:
-    Ansvarig: me
-    Förfaller: "2026-12-28"
-    Taggar: VVS
-  content: |
-    ## Steg
-    - Stäng av fläkten
-    - Byt filtret
-response_variable: created
-```
-
-## Events
-
-Each database gets an event entity (`event.<database>_changes`), and the same changes are fired on the event bus as `notion_workspace_item_event`, so YAML automations can filter on them.
-
-| `event_type` / `type` | When |
-|---|---|
-| `item_added` | a row appeared in the list (new in Notion, or it now matches the view/filter) |
-| `item_removed` | a row left the list (deleted or archived in Notion, no longer matching the view/filter, or a done item older than "show done items for") |
-| `item_completed` / `item_reopened` | the row was checked off or un-checked (needs the todo list) |
-| `item_changed` | other properties changed |
-| `bulk_change` | more than 20 changes in one refresh (e.g. after a bulk edit): one event with `count` and `counts` per type instead |
-
-Data: `id`, `title`, `url`, `changed_properties` (names), `assignees` (names), `added_assignees`, `removed_assignees`, `due`, `completed`; the bus event also has `config_entry_id`, `subentry_id` and `subentry_title`. Assignees are read from the todo list's "assign new items to me" property.
-
-- Changes are found by comparing two refreshes, so they come with the poll interval. Nothing fires on the first refresh after setup or a reload: that is the baseline.
-- A row is only compared when its last edited time changed, so formulas and rollups that change on their own don't fire.
-- Changes made from Home Assistant fire too (on the next refresh): the integration can't tell who made a change.
+### Notify me when a task is assigned to me
 
 ```yaml
 triggers:
@@ -223,72 +79,64 @@ triggers:
     event_type: notion_workspace_item_event
     event_data:
       type: item_changed
-      subentry_title: Hemmafix
+      subentry_title: Household
 conditions:
   - condition: template
-    value_template: "{{ 'Testa Testsson' in trigger.event.data.added_assignees }}"
+    value_template: "{{ 'Alex' in trigger.event.data.added_assignees }}"
 actions:
   - action: notify.notify
     data:
-      message: "Ny uppgift till dig: {{ trigger.event.data.title }}"
+      message: "New task for you: {{ trigger.event.data.title }}"
 ```
+
+<img src="docs/images/automation.png" alt="The automation in the editor" width="640">
+
+### Create a task
 
 ```yaml
-triggers:
-  - trigger: state
-    entity_id: event.hemmafix_changes
-conditions:
-  - condition: state
-    entity_id: event.hemmafix_changes
-    attribute: event_type
-    state: item_completed
-actions:
-  - action: notify.notify
-    data:
-      message: "Klart: {{ state_attr('event.hemmafix_changes', 'title') }}"
+action: notion_workspace.create_item
+data:
+  entity_id: todo.household
+  title: Replace the fan filter
+  properties:
+    Assignee: me
+    Due: "{{ (now() + timedelta(days=7)).date() }}"
+  icon: "🔧"
 ```
 
-## Filters
+### A calendar of due dates on a dashboard
 
-In a database's settings, the **Filter** section limits the rows to those that match all of:
+Turn on **Calendar** in the database's settings and pick the due date property, then:
 
-- **Status or select is** one of the picked options (options of one property are OR-ed),
-- **People contains** one of the picked people (`me` is the user the token belongs to),
-- **Checkbox is** checked or not checked,
-- a **date property** within the next N days, overdue (before today), or without a date.
-
-The filter is sent to Notion with the query, together with the done logic (or the view's filter) and the sort order. When a view's own filter is nested too deeply to combine (Notion allows two levels), the view's filter is sent and this filter is applied in Home Assistant instead.
-
-**The same database more than once**: add it again with **Add database** and another filter or view, for example one todo list per person. Each gets its own device and entities. Adding it twice with the same view and filter is refused.
-
-## Calendar
-
-Pick a date property under **Calendar** in a database's settings to get `calendar.<database>_calendar`:
-
-- one event per row with a date; all-day for dates, timed for dates with a time (1 hour when there is no end time); date ranges use their end (Notion's end day is included, so an all-day range 24–26 December ends on the 27th in Home Assistant terms),
-- summary is the title, description the description property and extra columns (not the page content), uid the row's page id,
-- the database filter and view apply; done items are shown too,
-- read-only: events can't be created or changed from the calendar.
-
-When the calendar view asks for a period, Notion is queried for rows dated in that period (sorted by date, at most 500 rows per period, kept for a minute), so the calendar is not limited to the rows of the todo list. Rows with a range that starts more than 31 days before the period are not found. The entity's state (current or next event) uses the todo list's rows.
-
-## How syncing works
-
-- Databases are polled (default every 60 s). Only the selected properties are downloaded.
-- Without a Notion view, rows are sorted by due date (rows without a date last) when the todo list has a due date property, else by creation time.
-- Writes from Home Assistant show up right away. Changes made in Notion show up on the next poll.
-- With "Show page content", a row's content is downloaded only when the row changed (or its file links are about to expire), not on every poll.
-- Pages are checked every 2 minutes with a cheap request. The content is only downloaded when the page changed, or when links to files hosted by Notion (valid for one hour) are about to expire.
-- Requests are throttled to Notion's limit of about 3 per second, and `429` responses are retried.
-- A database query returns at most 500 rows; page content is fetched for the first 50.
-
-## Development
-
-```bash
-uv venv .venv --python 3.14
-uv pip install --python .venv/bin/python pytest-homeassistant-custom-component
-# Pin the plugin's transitive dependencies to the ones Home Assistant itself uses:
-uv pip install --python .venv/bin/python pytest-homeassistant-custom-component \
-  -c "$(.venv/bin/python -c 'import homeassistant, os; print(os.path.dirname(homeassistant.__file__))')/package_constraints.txt"
-.venv/bin/python -m pytest
+```yaml
+type: calendar
+entities:
+  - calendar.household_calendar
+initial_view: listWeek
 ```
+
+More in [docs/actions.md](docs/actions.md), [docs/events.md](docs/events.md) and [the dashboard examples](docs/reference.md#dashboard-examples).
+
+## Troubleshooting
+
+**A database or page is missing from the list, or a repair says it can't be read.**
+With a personal access token you see what you can open in Notion. With an internal integration secret, share the page or database with the integration in Notion (*••• → Connections*). A repair also appears when it was moved to the trash; restore it and the entities come back on the next refresh.
+
+**Changes take a while to show up.**
+Databases are polled every 60 seconds by default (*Update interval* in the database settings). Notion allows about three requests per second per integration; the integration waits and retries when Notion says it is busy. Many databases with short intervals, or "Show page content" on large databases, use more of that budget.
+
+**Something looks wrong.**
+Turn on **Debug mode** under *Configure* on the integration page. It logs every Notion request, sync differences and writes (tokens are never logged). Turn it off again when done. *Download diagnostics* on the integration page gives a redacted summary for an issue report.
+
+**Home Assistant asks me to sign in again.**
+Personal access tokens expire. Create a new one and paste it in the re-authentication dialog.
+
+## Documentation
+
+- [Features](docs/features.md): what it does and doesn't do
+- [Reference](docs/reference.md): sign-in, every setting, entities, filters, limits, the Notion API version
+- [Actions](docs/actions.md) and [events](docs/events.md)
+- [What 1.0 keeps stable](docs/stability.md)
+- [Changelog](CHANGELOG.md)
+
+Not affiliated with or endorsed by Notion Labs. MIT licensed.
